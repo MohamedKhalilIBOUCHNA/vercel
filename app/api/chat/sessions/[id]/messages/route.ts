@@ -1,0 +1,110 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+import { GoogleGenerativeAI } from '@google/generative-ai';
+
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    if (!GEMINI_API_KEY) {
+      return NextResponse.json({ error: 'GEMINI_API_KEY not configured' }, { status: 500 });
+    }
+
+    const body = await req.json();
+    const { message, history = [] } = body;
+    const { id: sessionId } = await params;
+
+    if (!message) {
+      return NextResponse.json({ error: 'Message is required' }, { status: 400 });
+    }
+
+    const supabase = await createClient();
+    const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
+
+    // 1. Generate embedding for user's query
+    const embeddingModel = genAI.getGenerativeModel({ model: 'text-embedding-004' });
+    const embedResult = await embeddingModel.embedContent(message);
+    const queryEmbedding = embedResult.embedding.values;
+
+    // 2. Perform similarity search in Supabase using pgvector
+    // This requires a match_kb_embeddings RPC function in the database
+    const { data: similarContexts, error: matchError } = await supabase.rpc('match_kb_embeddings', {
+      query_embedding: queryEmbedding,
+      match_threshold: 0.7, // Adjust threshold as needed
+      match_count: 5 // Get top 5 most relevant chunks
+    });
+
+    let contextText = "";
+    if (similarContexts && similarContexts.length > 0) {
+      contextText = "Relevant context from the knowledge base and FAQ:\n\n";
+      similarContexts.forEach((ctx: any, index: number) => {
+        contextText += `--- Context Snippet ${index + 1} ---\n${ctx.chunk_text}\n\n`;
+      });
+    }
+
+    // 3. Construct the prompt for Gemini
+    const systemInstruction = `You are a helpful, professional AI support assistant for mydgx.ma (a premium GPU cloud platform in Morocco). 
+Your goal is to help users troubleshoot issues, understand pricing, and configure their GPU instances (like RTX A6000, L40S, DGX A100).
+Always base your answers primarily on the "Relevant context" provided. If the context does not contain the answer, you can use your general knowledge but clarify that it is not from official documentation.
+Be concise, polite, and use markdown formatting (like code blocks for commands) where appropriate. 
+If the user asks a complex question that isn't answered in the context, suggest they create a support ticket.
+Never invent pricing or GPU models that are not listed in the context.`;
+
+    const chatModel = genAI.getGenerativeModel({ 
+      model: 'gemini-1.5-flash',
+      systemInstruction: systemInstruction,
+    });
+
+    // Format history for Gemini SDK
+    const formattedHistory = history.map((msg: any) => ({
+      role: msg.role === 'user' ? 'user' : 'model',
+      parts: [{ text: msg.content }]
+    }));
+
+    // Add context to the latest message implicitly
+    let promptText = message;
+    if (contextText) {
+      promptText = `User Question: ${message}\n\n${contextText}`;
+    }
+
+    const chat = chatModel.startChat({
+      history: formattedHistory,
+    });
+
+    // 4. Stream response using Server-Sent Events (SSE)
+    const resultStream = await chat.sendMessageStream([{ text: promptText }]);
+
+    const stream = new ReadableStream({
+      async start(controller) {
+        try {
+          for await (const chunk of resultStream) {
+            const chunkText = chunk.text();
+            if (chunkText) {
+              // SSE format requires "data: <payload>\n\n"
+              controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ text: chunkText })}\n\n`));
+            }
+          }
+          controller.enqueue(new TextEncoder().encode('data: [DONE]\n\n'));
+          controller.close();
+        } catch (error) {
+          controller.error(error);
+        }
+      }
+    });
+
+    return new Response(stream, {
+      headers: {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        'Connection': 'keep-alive',
+      },
+    });
+
+  } catch (error: any) {
+    console.error('Chat endpoint error:', error);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
