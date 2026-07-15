@@ -47,11 +47,25 @@ export default async function KBPage({
     .order("sort_order", { ascending: true });
 
   // Récupérer les articles publiés avec leur catégorie
-  const { data: articles, error } = await supabase
+  let query = supabase
     .from("kb_articles")
     .select("*, categories:category_id(*)")
-    .eq("published", true)
-    .order("created_at", { ascending: false });
+    .eq("published", true);
+
+  // Filtrer par catégorie
+  if (categoryFilter) {
+    const category = categories?.find((c) => c.slug === categoryFilter);
+    if (category) {
+      query = query.eq("category_id", category.id);
+    }
+  }
+
+  // Filtrer par recherche (titre)
+  if (searchQuery) {
+    query = query.ilike("title", `%${searchQuery}%`);
+  }
+
+  const { data: articles, error } = await query.order("created_at", { ascending: false });
 
   if (error) {
     console.error("Error loading articles:", error);
@@ -64,22 +78,6 @@ export default async function KBPage({
   }));
 
   const activeCategory = categoriesWithCount?.find((c) => c.slug === categoryFilter);
-
-  // Filtrer par catégorie
-  let filteredArticles = articles || [];
-  if (categoryFilter && activeCategory) {
-    filteredArticles = filteredArticles.filter(
-      (a: any) => a.category_id === activeCategory.id
-    );
-  }
-
-  // Filtrer par recherche
-  if (searchQuery) {
-    filteredArticles = filteredArticles.filter(
-      (a: any) =>
-        a.title.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-  }
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
@@ -102,12 +100,12 @@ export default async function KBPage({
           </h1>
           <p className="mt-1 text-muted-foreground">
             {activeCategory
-              ? `${filteredArticles.length} articles in this category`
+              ? `${articles?.length || 0} articles in this category`
               : `${articles?.length || 0} articles across ${categories?.length || 0} categories`}
           </p>
         </div>
 
-        {/* Search */}
+        {/* Barre de recherche */}
         <form action="/support/kb" method="GET" className="relative w-full sm:w-80">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <input
@@ -122,6 +120,22 @@ export default async function KBPage({
           )}
         </form>
       </div>
+
+      {/* Résultats de recherche */}
+      {searchQuery && (
+        <div className="mb-4 flex items-center gap-2">
+          <p className="text-sm text-muted-foreground">
+            {articles?.length || 0} result{articles?.length !== 1 ? "s" : ""} for{" "}
+            <span className="font-medium text-foreground">&quot;{searchQuery}&quot;</span>
+          </p>
+          <Link
+            href="/support/kb"
+            className="text-xs text-primary hover:underline"
+          >
+            Clear search
+          </Link>
+        </div>
+      )}
 
       <div className="flex flex-col lg:flex-row gap-8">
         {/* Sidebar: Categories */}
@@ -161,75 +175,57 @@ export default async function KBPage({
 
         {/* Articles List */}
         <div className="flex-1 min-w-0">
-          {searchQuery && (
-            <div className="mb-4 flex items-center gap-2">
-              <p className="text-sm text-muted-foreground">
-                {filteredArticles.length} result{filteredArticles.length !== 1 ? "s" : ""} for{" "}
-                <span className="font-medium text-foreground">&quot;{searchQuery}&quot;</span>
-              </p>
-              <Link
-                href="/support/kb"
-                className="text-xs text-primary hover:underline"
-              >
-                Clear search
-              </Link>
-            </div>
-          )}
-
-          {filteredArticles.length === 0 ? (
+          {!articles || articles.length === 0 ? (
             <div className="rounded-xl border border-border bg-card p-12 text-center">
               <BookOpen className="h-12 w-12 text-muted-foreground/30 mx-auto mb-4" />
               <h3 className="text-lg font-semibold text-foreground mb-2">
-                No articles found
+                {searchQuery ? "No articles found" : "No articles available"}
               </h3>
               <p className="text-sm text-muted-foreground mb-4">
-                Try adjusting your search or browse a different category.
+                {searchQuery
+                  ? `No results for "${searchQuery}". Try a different search term.`
+                  : "Check back later for new guides and documentation."}
               </p>
-              <Link
-                href="/support/kb"
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:text-primary/80"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                View all articles
-              </Link>
+              {searchQuery && (
+                <Link
+                  href="/support/kb"
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:text-primary/80"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  View all articles
+                </Link>
+              )}
             </div>
           ) : (
             <div className="grid gap-3">
-              {filteredArticles.map((article: any) => {
-                // Vérifier que le slug existe
-                const articleSlug = article.slug || article.id;
-                return (
-                  <Link
-                    key={article.id}
-                    href={`/support/kb/${articleSlug}`}
-                    className="group rounded-xl border border-border bg-card p-5 transition-all hover:border-primary/20 hover:shadow-lg hover:shadow-primary/5 hover:-translate-y-px"
-                  >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="min-w-0">
-                        <h3 className="text-base font-semibold text-foreground group-hover:text-primary transition-colors">
-                          {article.title}
-                        </h3>
-                        <p className="mt-1.5 text-sm text-muted-foreground line-clamp-2">
-                          {article.content?.slice(0, 150)}...
-                        </p>
-                        <div className="mt-3 flex items-center gap-3 text-xs text-muted-foreground">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 font-medium">
-                            {article.categories?.name}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Eye className="h-3 w-3" />
-                            {article.view_count || 0} views
-                          </span>
-                          <span className="text-xs text-muted-foreground/50">
-                            slug: {articleSlug}
-                          </span>
-                        </div>
+              {articles.map((article: any) => (
+                <Link
+                  key={article.slug}
+                  href={`/support/kb/${article.slug}`}
+                  className="group rounded-xl border border-border bg-card p-5 transition-all hover:border-primary/20 hover:shadow-lg hover:shadow-primary/5 hover:-translate-y-px"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <h3 className="text-base font-semibold text-foreground group-hover:text-primary transition-colors">
+                        {article.title}
+                      </h3>
+                      <p className="mt-1.5 text-sm text-muted-foreground line-clamp-2">
+                        {article.content?.slice(0, 150)}...
+                      </p>
+                      <div className="mt-3 flex items-center gap-3 text-xs text-muted-foreground">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 font-medium">
+                          {article.categories?.name}
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Eye className="h-3 w-3" />
+                          {article.view_count || 0} views
+                        </span>
                       </div>
-                      <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground/40 group-hover:text-primary transition-colors mt-1" />
                     </div>
-                  </Link>
-                );
-              })}
+                    <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground/40 group-hover:text-primary transition-colors mt-1" />
+                  </div>
+                </Link>
+              ))}
             </div>
           )}
         </div>
