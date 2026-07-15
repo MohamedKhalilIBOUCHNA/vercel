@@ -3,10 +3,15 @@
 import Link from "next/link";
 import { useState } from "react";
 import { HelpCircle, Mail, Lock, ArrowLeft, Sparkles } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { useRouter } from "next/navigation";
 
 export default function LoginPage() {
+  const supabase = createClient();
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -16,10 +21,35 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
 
-    // Will be replaced with real Supabase auth
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    setLoading(false);
-    setError("Authentication is not yet connected. Please configure Supabase credentials.");
+    try {
+      if (mode === "login") {
+        const { error } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+        });
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              full_name: fullName,
+            },
+          },
+        });
+        if (error) throw error;
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const redirectTo = params.get("redirectedFrom") || "/support";
+      router.push(redirectTo);
+      router.refresh();
+    } catch (err: any) {
+      setError(err.message || "An error occurred.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -76,8 +106,11 @@ export default function LoginPage() {
                 <input
                   id="full-name"
                   type="text"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
                   placeholder="Your full name"
                   className="w-full h-11 rounded-lg border border-border bg-background px-4 text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary/50"
+                  required
                 />
               </div>
             )}
