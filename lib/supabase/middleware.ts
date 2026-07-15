@@ -81,19 +81,25 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse
   }
 
-  // 2. If user is not logged in, redirect to login page immediately
-  if (!user) {
-    const url = request.nextUrl.clone()
-    url.pathname = '/login'
-    // Save current path to redirect back after login (if it's not the homepage)
-    if (path !== '/' && path !== '/support') {
+  // 2. Customer Tickets route protection (requires authentication)
+  if (path.startsWith('/support/tickets')) {
+    if (!user) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/login'
       url.searchParams.set('redirectedFrom', path)
+      return NextResponse.redirect(url)
     }
-    return NextResponse.redirect(url)
   }
 
   // 3. Admin Dashboard route protection (Agents & Admins only)
   if (path.startsWith('/dashboard')) {
+    if (!user) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/login'
+      url.searchParams.set('redirectedFrom', path)
+      return NextResponse.redirect(url)
+    }
+
     // Query profile role
     const { data: profile } = await supabase
       .from('profiles')
