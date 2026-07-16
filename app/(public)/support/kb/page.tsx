@@ -46,10 +46,17 @@ export default async function KBPage({
     .select("*")
     .order("sort_order", { ascending: true });
 
-  // Récupérer les articles publiés avec leur catégorie
+  // Récupérer les articles publiés avec leur catégorie (Jointure s7i7a m3a RLS)
   let query = supabase
     .from("kb_articles")
-    .select("*, categories:category_id(*)")
+    .select(`
+      *,
+      categories:kb_categories (
+        id,
+        name,
+        slug
+      )
+    `)
     .eq("published", true);
 
   // Filtrer par catégorie
@@ -147,8 +154,8 @@ export default async function KBPage({
             <Link
               href="/support/kb"
               className={`shrink-0 flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${!categoryFilter
-                  ? "bg-primary/10 text-primary border border-primary/20"
-                  : "text-muted-foreground hover:text-foreground hover:bg-secondary"
+                ? "bg-primary/10 text-primary border border-primary/20"
+                : "text-muted-foreground hover:text-foreground hover:bg-secondary"
                 }`}
             >
               <BookOpen className="h-4 w-4" />
@@ -159,8 +166,8 @@ export default async function KBPage({
                 key={cat.slug}
                 href={`/support/kb?category=${cat.slug}`}
                 className={`shrink-0 flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${categoryFilter === cat.slug
-                    ? "bg-primary/10 text-primary border border-primary/20"
-                    : "text-muted-foreground hover:text-foreground hover:bg-secondary"
+                  ? "bg-primary/10 text-primary border border-primary/20"
+                  : "text-muted-foreground hover:text-foreground hover:bg-secondary"
                   }`}
               >
                 <span className="flex items-center gap-2">
