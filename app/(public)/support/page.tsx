@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useState, useEffect } from "react";
 import {
   Search,
   BookOpen,
@@ -13,6 +16,7 @@ import {
   ChevronRight,
   Sparkles,
 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 
 const categories = [
   {
@@ -53,45 +57,49 @@ const categories = [
   },
 ];
 
-const popularArticles = [
-  {
-    title: "Troubleshooting PyTorch CUDA Out Of Memory (OOM) errors",
-    slug: "pytorch-cuda-oom-troubleshooting",
-    views: 310,
-    category: "GPU & Infrastructure",
-  },
-  {
-    title: "Nvidia Deep Learning Institute (DLI) courses and scheduling",
-    slug: "nvidia-dli-courses",
-    views: 220,
-    category: "Training & Certifications",
-  },
-  {
-    title: "Running Docker containers on MyDGX nodes",
-    slug: "docker-containers-setup",
-    views: 210,
-    category: "GPU & Infrastructure",
-  },
-  {
-    title: "Pricing structure and payment options",
-    slug: "pricing-payment-options",
-    views: 185,
-    category: "Billing & Account",
-  },
-  {
-    title: "Mounting persistent storage volumes to your instances",
-    slug: "mounting-persistent-storage-volumes",
-    views: 160,
-    category: "GPU & Infrastructure",
-  },
-];
-
 export default function SupportHomePage() {
+  const [popularArticles, setPopularArticles] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadPopularArticles() {
+      try {
+        const supabase = createClient();
+        const { data, error } = await supabase
+          .from("kb_articles")
+          .select(`
+            title,
+            slug,
+            view_count,
+            categories:category_id (
+              name
+            )
+          `)
+          .eq("published", true)
+          .order("view_count", { ascending: false })
+          .limit(5);
+
+        if (error) {
+          console.error("Error loading popular articles:", error);
+          setPopularArticles([]);
+        } else {
+          setPopularArticles(data || []);
+        }
+      } catch (error) {
+        console.error("Error:", error);
+        setPopularArticles([]);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadPopularArticles();
+  }, []);
+
   return (
     <div className="relative">
       {/* Hero Section */}
       <section className="relative overflow-hidden border-b border-border">
-        {/* Background effects */}
         <div className="absolute inset-0 bg-gradient-to-b from-primary/5 via-transparent to-transparent" />
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-primary/10 rounded-full blur-[120px] opacity-30" />
 
@@ -125,7 +133,6 @@ export default function SupportHomePage() {
                   name="search"
                   placeholder="Search articles, guides, and FAQ..."
                   className="w-full h-14 rounded-xl border border-border bg-card pl-12 pr-4 text-foreground placeholder:text-muted-foreground/60 transition-all focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary/50 hover:border-primary/30"
-                  id="support-search"
                 />
               </div>
             </form>
@@ -201,7 +208,7 @@ export default function SupportHomePage() {
         </div>
       </section>
 
-      {/* Popular Articles */}
+      {/* Popular Articles - DYNAMIQUE */}
       <section className="border-t border-border bg-card/30">
         <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
           <div className="flex items-center gap-2 mb-8">
@@ -212,28 +219,38 @@ export default function SupportHomePage() {
           </div>
 
           <div className="grid gap-2">
-            {popularArticles.map((article, index) => (
-              <Link
-                key={article.slug}
-                href={`/support/kb/${article.slug}`}
-                className="group flex items-center justify-between gap-4 rounded-lg border border-transparent p-4 transition-all hover:bg-secondary/50 hover:border-border"
-              >
-                <div className="flex items-center gap-4 min-w-0">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-sm font-bold text-primary">
-                    {index + 1}
-                  </span>
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-medium text-foreground group-hover:text-primary transition-colors truncate">
-                      {article.title}
-                    </h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {article.category} · {article.views} views
-                    </p>
+            {loading ? (
+              <p className="text-muted-foreground text-center py-8">
+                Loading popular articles...
+              </p>
+            ) : popularArticles.length === 0 ? (
+              <p className="text-muted-foreground text-center py-8">
+                No popular articles found.
+              </p>
+            ) : (
+              popularArticles.map((article, index) => (
+                <Link
+                  key={article.slug}
+                  href={`/support/kb/${article.slug}`}
+                  className="group flex items-center justify-between gap-4 rounded-lg border border-transparent p-4 transition-all hover:bg-secondary/50 hover:border-border"
+                >
+                  <div className="flex items-center gap-4 min-w-0">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-sm font-bold text-primary">
+                      {index + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-medium text-foreground group-hover:text-primary transition-colors truncate">
+                        {article.title}
+                      </h3>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {article.categories?.name || "Uncategorized"} · {article.view_count || 0} views
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
-              </Link>
-            ))}
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
+                </Link>
+              ))
+            )}
           </div>
         </div>
       </section>
