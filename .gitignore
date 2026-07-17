@@ -39,3 +39,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# PDF specifications (ignored to avoid committing sensitive specs)
+*.pdf
+Cahier_des_Charges_Chatbot_Dashboard_mydgx.pdf
+support-portal-technical-spec.md.pdf

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Search, BookOpen, MessageCircleQuestion, Ticket, BarChart3, HelpCircle } from "lucide-react";
 import AIChatWidget from "@/components/ai-chat-widget";
+import { createClient } from "@/lib/supabase/server";
 
 const navLinks = [
   { href: "/support", label: "Home", icon: HelpCircle },
@@ -9,11 +10,24 @@ const navLinks = [
   { href: "/support/tickets", label: "My Tickets", icon: Ticket },
 ];
 
-export default function PublicSupportLayout({
+export default async function PublicSupportLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  let user = null;
+  const isSupabaseConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (isSupabaseConfigured) {
+    try {
+      const supabase = await createClient();
+      const { data: { user: supabaseUser } } = await supabase.auth.getUser();
+      user = supabaseUser;
+    } catch (err) {
+      console.error("Failed to check user session:", err);
+    }
+  }
+
   return (
     <>
       {/* Navigation Header */}
@@ -50,6 +64,23 @@ export default function PublicSupportLayout({
 
           {/* Right side */}
           <div className="flex items-center gap-2">
+            {user ? (
+              <form action="/api/auth/signout" method="POST" className="inline-flex">
+                <button
+                  type="submit"
+                  className="rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition-all hover:bg-secondary hover:text-foreground active:scale-[0.98]"
+                >
+                  Sign Out
+                </button>
+              </form>
+            ) : (
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition-all hover:bg-secondary hover:text-foreground active:scale-[0.98]"
+              >
+                Sign In
+              </Link>
+            )}
             <Link
               href="/support/tickets/new"
               className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/25"
@@ -82,7 +113,6 @@ export default function PublicSupportLayout({
       <footer className="border-t border-border bg-card/50">
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
           <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-            {/* suppression de warning uniquement sur le paragraphe dynamic date */}
             <p className="text-sm text-muted-foreground" suppressHydrationWarning>
               © {new Date().getFullYear()} Rkicy Technology — mydgx.ma
             </p>
