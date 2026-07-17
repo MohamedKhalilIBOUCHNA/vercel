@@ -177,6 +177,8 @@ export default function TicketDetailPage() {
   const [editStatus, setEditStatus] = useState<string>("");
   const [editPriority, setEditPriority] = useState<string>("");
   const [editCategory, setEditCategory] = useState<string>("");
+  const [editAssignedTo, setEditAssignedTo] = useState<string>("");
+  const [supportAgents, setSupportAgents] = useState<{ id: string; full_name: string | null }[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
   
@@ -244,6 +246,17 @@ export default function TicketDetailPage() {
       setEditStatus(ticketData.status);
       setEditPriority(ticketData.priority);
       setEditCategory(ticketData.category || "GPU & Infrastructure");
+      setEditAssignedTo(ticketData.assigned_to || "");
+    }
+
+    // Fetch all admins/agents for assignment dropdown
+    const { data: agentsData } = await supabase
+      .from("profiles")
+      .select("id, full_name")
+      .in("role", ["admin", "agent"])
+      .order("full_name", { ascending: true });
+    if (agentsData) {
+      setSupportAgents(agentsData);
     }
 
     // Fetch messages with sender profile
@@ -318,7 +331,7 @@ export default function TicketDetailPage() {
     fetchAll();
   }
 
-  // ── 3.7 : Update properties (status, priority, type) ─────────────────────
+  // ── 3.7 : Update properties (status, priority, type, assigned_to) ─────────
   async function handleUpdateProperties() {
     if (!ticket) return;
     setUpdating(true);
@@ -329,6 +342,7 @@ export default function TicketDetailPage() {
         status: editStatus,
         priority: editPriority,
         category: editCategory,
+        assigned_to: editAssignedTo || null,
       })
       .eq("id", ticket.id);
     
@@ -371,15 +385,20 @@ export default function TicketDetailPage() {
   // ── Tags logic ────────────────────────────────────────────────────────────
   function handleAddTag(e: React.KeyboardEvent) {
     if (e.key === "Enter" && tagInput.trim()) {
-      if (!tags.includes(tagInput.trim())) {
-        setTags([...tags, tagInput.trim()]);
+      const newTag = tagInput.trim();
+      if (!tags.includes(newTag)) {
+        const updatedTags = [...tags, newTag];
+        setTags(updatedTags);
+        localStorage.setItem(`tags-${ticketId}`, JSON.stringify(updatedTags));
       }
       setTagInput("");
     }
   }
 
   function handleRemoveTag(tagToRemove: string) {
-    setTags(tags.filter((t) => t !== tagToRemove));
+    const updatedTags = tags.filter((t) => t !== tagToRemove);
+    setTags(updatedTags);
+    localStorage.setItem(`tags-${ticketId}`, JSON.stringify(updatedTags));
   }
 
   // ── Pagination logic ──────────────────────────────────────────────────────
@@ -911,33 +930,37 @@ export default function TicketDetailPage() {
               <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
             </div>
           </div>
-
-          {/* Assigned to / Assign to me */}
+          {/* Assigned to */}
           <div>
             <label className="text-xs text-muted-foreground mb-1.5 block">
               Assigned to
             </label>
-            {ticket.assignee?.full_name ? (
-              <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-secondary/50 border border-border">
-                <div className="h-6 w-6 rounded-full bg-teal-500/15 flex items-center justify-center text-[10px] font-bold text-teal-500">
-                  {ticket.assignee.full_name.charAt(0).toUpperCase()}
-                </div>
-                <span className="text-sm text-foreground">
-                  {ticket.assignee.full_name}
-                </span>
-              </div>
-            ) : (
-              <button
-                onClick={handleAssignToMe}
-                className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg border border-dashed border-primary/30 text-sm text-primary hover:bg-primary/5 transition-colors font-medium"
+            <div className="relative">
+              <select
+                value={editAssignedTo}
+                onChange={(e) => setEditAssignedTo(e.target.value)}
+                className="w-full h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50"
               >
-                <UserPlus className="h-4 w-4" />
+                <option value="">Unassigned</option>
+                {supportAgents.map((agent) => (
+                  <option key={agent.id} value={agent.id}>
+                    {agent.full_name || "Unknown Agent"}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+            </div>
+            
+            {currentUserId && editAssignedTo !== currentUserId && (
+              <button
+                type="button"
+                onClick={() => setEditAssignedTo(currentUserId)}
+                className="mt-1.5 text-[11px] text-primary hover:underline font-medium block text-left"
+              >
                 Assign to me
               </button>
             )}
-          </div>
-
-          {/* Creator info */}
+          </div>          {/* Creator info */}
           <div>
             <label className="text-xs text-muted-foreground mb-1.5 block">
               Created by
@@ -993,7 +1016,8 @@ export default function TicketDetailPage() {
               updating ||
               (editStatus === ticket.status &&
                 editPriority === ticket.priority &&
-                editCategory === (ticket.category || "GPU & Infrastructure"))
+                editCategory === (ticket.category || "GPU & Infrastructure") &&
+                editAssignedTo === (ticket.assigned_to || ""))
             }
             className="w-full py-2.5 rounded-lg bg-teal-600 text-white text-sm font-medium hover:bg-teal-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
