@@ -28,13 +28,26 @@ const SUGGESTED_QUESTIONS = [
 ];
 
 // Simulated session ID for this widget instance
-const SESSION_ID = typeof crypto !== 'undefined' ? crypto.randomUUID() : 'default-session';
+function getSessionId() {
+  if (typeof window === "undefined") {
+    return "default-session";
+  }
 
+  let sessionId = localStorage.getItem("chat-session-id");
+
+  if (!sessionId) {
+    sessionId = crypto.randomUUID();
+    localStorage.setItem("chat-session-id", sessionId);
+  }
+
+  return sessionId;
+}
 export default function AIChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
+  const [sessionId] = useState(getSessionId);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -62,7 +75,7 @@ export default function AIChatWidget() {
     setIsTyping(true);
 
     try {
-      const response = await fetch(`/api/chat/sessions/${SESSION_ID}/messages`, {
+      const response = await fetch(`/api/chat/sessions/${sessionId}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -213,8 +226,8 @@ export default function AIChatWidget() {
               >
                 <div
                   className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${msg.role === "assistant"
-                      ? "bg-primary/20 text-primary"
-                      : "bg-secondary text-muted-foreground"
+                    ? "bg-primary/20 text-primary"
+                    : "bg-secondary text-muted-foreground"
                     }`}
                 >
                   {msg.role === "assistant" ? (
@@ -225,8 +238,8 @@ export default function AIChatWidget() {
                 </div>
                 <div
                   className={`max-w-[80%] rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${msg.role === "assistant"
-                      ? "bg-secondary/50 text-foreground border border-border"
-                      : "bg-primary text-primary-foreground"
+                    ? "bg-secondary/50 text-foreground border border-border"
+                    : "bg-primary text-primary-foreground"
                     }`}
                 >
                   {msg.content.split("\n").map((line, li) => (

@@ -9,18 +9,20 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    console.log("API KEY:", GEMINI_API_KEY);
+    console.log("Exists:", !!GEMINI_API_KEY);
     if (!GEMINI_API_KEY) {
       return NextResponse.json({ error: 'GEMINI_API_KEY not configured' }, { status: 500 });
     }
 
     const body = await req.json();
+
     const { message, history = [] } = body;
     const { id: sessionId } = await params;
 
     if (!message) {
       return NextResponse.json({ error: 'Message is required' }, { status: 400 });
     }
-
     const supabase = await createClient();
     const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
 
@@ -36,7 +38,8 @@ export async function POST(
       match_threshold: 0.7, // Adjust threshold as needed
       match_count: 5 // Get top 5 most relevant chunks
     });
-
+    console.log(similarContexts);
+    console.log(matchError);
     let contextText = "";
     if (similarContexts && similarContexts.length > 0) {
       contextText = "Relevant context from the knowledge base and FAQ:\n\n";
@@ -46,14 +49,14 @@ export async function POST(
     }
 
     // 3. Construct the prompt for Gemini
-    const systemInstruction = `You are a helpful, professional AI support assistant for mydgx.ma (a premium GPU cloud platform in Morocco). 
+    const systemInstruction = `You are a helpful, professional AI support assistant for mydgx.ma (a premium GPU cloud platform in Morocco).
 Your goal is to help users troubleshoot issues, understand pricing, and configure their GPU instances (like RTX A6000, L40S, DGX A100).
 Always base your answers primarily on the "Relevant context" provided. If the context does not contain the answer, you can use your general knowledge but clarify that it is not from official documentation.
-Be concise, polite, and use markdown formatting (like code blocks for commands) where appropriate. 
+Be concise, polite, and use markdown formatting (like code blocks for commands) where appropriate.
 If the user asks a complex question that isn't answered in the context, suggest they create a support ticket.
 Never invent pricing or GPU models that are not listed in the context.`;
 
-    const chatModel = genAI.getGenerativeModel({ 
+    const chatModel = genAI.getGenerativeModel({
       model: 'gemini-1.5-flash',
       systemInstruction: systemInstruction,
     });
@@ -76,7 +79,6 @@ Never invent pricing or GPU models that are not listed in the context.`;
 
     // 4. Stream response using Server-Sent Events (SSE)
     const resultStream = await chat.sendMessageStream([{ text: promptText }]);
-
     const stream = new ReadableStream({
       async start(controller) {
         try {
