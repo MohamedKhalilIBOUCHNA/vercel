@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { Search, BookOpen, MessageCircleQuestion, Ticket, BarChart3, HelpCircle } from "lucide-react";
+import { BookOpen, MessageCircleQuestion, Ticket, HelpCircle } from "lucide-react";
 import AIChatWidget from "@/components/ai-chat-widget";
+import NavAuthButton from "@/components/nav-auth-button";
 
 const navLinks = [
   { href: "/support", label: "Home", icon: HelpCircle },
@@ -48,7 +49,7 @@ export default function PublicSupportLayout({
             ))}
           </nav>
 
-          {/* Right side */}
+          {/* Right side — Submit Ticket + Auth */}
           <div className="flex items-center gap-2">
             <Link
               href="/support/tickets/new"
@@ -57,6 +58,8 @@ export default function PublicSupportLayout({
               <Ticket className="h-4 w-4" />
               Submit Ticket
             </Link>
+            {/* Sign In / Sign Out dynamique */}
+            <NavAuthButton />
           </div>
         </div>
 
