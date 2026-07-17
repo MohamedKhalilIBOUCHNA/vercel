@@ -68,8 +68,8 @@ export default function PublicSupportLayout({
           {navLinks.map((link) => (
             <Link
               key={link.href}
-              href={link.href}
               className="flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:bg-secondary"
+              href={link.href}
             >
               <link.icon className="h-3.5 w-3.5" />
               {link.label}
@@ -85,7 +85,7 @@ export default function PublicSupportLayout({
       <footer className="border-t border-border bg-card/50">
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
           <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-muted-foreground" suppressHydrationWarning>
               © {new Date().getFullYear()} Rkicy Technology — mydgx.ma
             </p>
             <div className="flex items-center gap-4">
@@ -106,7 +106,6 @@ export default function PublicSupportLayout({
           </div>
         </div>
       </footer>
-
       <AIChatWidget />
     </>
   );

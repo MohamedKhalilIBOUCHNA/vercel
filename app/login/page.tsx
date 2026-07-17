@@ -56,7 +56,7 @@ export default function LoginPage() {
         });
         if (error) throw error;
 
-        // Message de succès - l'utilisateur doit vérifier son email
+        // Message de succès
         setSuccessMsg(
           "Compte créé ! Vérifiez votre boîte mail pour confirmer votre email, puis connectez-vous."
         );
