@@ -1,4 +1,4 @@
-"use client";
+"use client"; import ReactMarkdown from "react-markdown";
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
@@ -28,13 +28,24 @@ const SUGGESTED_QUESTIONS = [
 ];
 
 // Simulated session ID for this widget instance
-const SESSION_ID = typeof crypto !== 'undefined' ? crypto.randomUUID() : 'default-session';
+const getSessionId = () => {
+  if (typeof window === "undefined") return "default-session";
 
+  let sessionId = localStorage.getItem("chat_session_id");
+
+  if (!sessionId) {
+    sessionId = crypto.randomUUID();
+    localStorage.setItem("chat_session_id", sessionId);
+  }
+
+  return sessionId;
+};
 export default function AIChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
+  const [sessionId, setSessionId] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -47,6 +58,9 @@ export default function AIChatWidget() {
       inputRef.current.focus();
     }
   }, [isOpen]);
+  useEffect(() => {
+    setSessionId(getSessionId());
+  }, []);
 
   const sendMessage = async (text: string) => {
     if (!text.trim()) return;
@@ -62,12 +76,12 @@ export default function AIChatWidget() {
     setIsTyping(true);
 
     try {
-      const response = await fetch(`/api/chat/sessions/${SESSION_ID}/messages`, {
+      fetch(`/api/chat/sessions/${sessionId}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           message: text.trim(),
-          history: messages 
+          history: messages
         }),
       });
 
@@ -76,13 +90,13 @@ export default function AIChatWidget() {
       }
 
       setIsTyping(false);
-      
+
       const assistantMessage: ChatMessage = {
         role: "assistant",
         content: "",
         timestamp: new Date(),
       };
-      
+
       setMessages((prev) => [...prev, assistantMessage]);
 
       const reader = response.body?.getReader();
@@ -92,10 +106,10 @@ export default function AIChatWidget() {
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
-          
+
           const chunk = decoder.decode(value, { stream: true });
           const lines = chunk.split('\n');
-          
+
           for (const line of lines) {
             if (line.startsWith('data: ') && line !== 'data: [DONE]') {
               try {
@@ -212,11 +226,10 @@ export default function AIChatWidget() {
                 className={`flex gap-2.5 ${msg.role === "user" ? "flex-row-reverse" : ""}`}
               >
                 <div
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-                    msg.role === "assistant"
-                      ? "bg-primary/20 text-primary"
-                      : "bg-secondary text-muted-foreground"
-                  }`}
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${msg.role === "assistant"
+                    ? "bg-primary/20 text-primary"
+                    : "bg-secondary text-muted-foreground"
+                    }`}
                 >
                   {msg.role === "assistant" ? (
                     <Bot className="h-3.5 w-3.5" />
@@ -225,18 +238,21 @@ export default function AIChatWidget() {
                   )}
                 </div>
                 <div
-                  className={`max-w-[80%] rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${
-                    msg.role === "assistant"
-                      ? "bg-secondary/50 text-foreground border border-border"
-                      : "bg-primary text-primary-foreground"
-                  }`}
+                  className={`max-w-[80%] rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${msg.role === "assistant"
+                    ? "bg-secondary/50 text-foreground border border-border"
+                    : "bg-primary text-primary-foreground"
+                    }`}
                 >
-                  {msg.content.split("\n").map((line, li) => (
-                    <span key={li}>
-                      {line}
-                      {li < msg.content.split("\n").length - 1 && <br />}
-                    </span>
-                  ))}
+                  <ReactMarkdown>
+                    {msg.content}
+                  </ReactMarkdown>
+                  <p className="mt-1 text-[10px] opacity-60">
+                    {msg.timestamp.toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </p>
+
                 </div>
               </div>
             ))}
