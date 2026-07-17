@@ -162,9 +162,13 @@ export default function ArticlePage() {
 
       {/* Article Content */}
       <div className="prose prose-sm sm:prose-base lg:prose-lg dark:prose-invert max-w-none">
-        <ReactMarkdown remarkPlugins={[remarkGfm]}>
-          {article.content}
-        </ReactMarkdown>
+        {article.content.startsWith("<") || article.content.includes("</") ? (
+          <div dangerouslySetInnerHTML={{ __html: article.content }} />
+        ) : (
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+            {article.content}
+          </ReactMarkdown>
+        )}
       </div>
 
       {/* Helpful / Not Helpful - INTERACTIF */}

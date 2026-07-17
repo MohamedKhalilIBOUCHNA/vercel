@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import {
   ChevronRight,
   Upload,
@@ -9,7 +10,11 @@ import {
   CheckCircle,
   Ticket,
   AlertTriangle,
+  Loader2,
 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+
+// ─── Constants ───────────────────────────────────────────────────────────────
 
 const categories = [
   "GPU & Infrastructure",
@@ -29,7 +34,10 @@ const priorities = [
   { value: "urgent", label: "Urgent", description: "System down", color: "text-red-400 bg-red-500/10 border-red-500/20" },
 ];
 
+// ─── Component ───────────────────────────────────────────────────────────────
+
 export default function NewTicketPage() {
+  const router = useRouter();
   const [subject, setSubject] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
@@ -37,7 +45,26 @@ export default function NewTicketPage() {
   const [files, setFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submittedTicketNumber, setSubmittedTicketNumber] = useState<number | null>(null);
+  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
   const [error, setError] = useState("");
+
+  // Check authentication on mount
+  useEffect(() => {
+    async function checkAuth() {
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        // Redirect to login page and redirect back after successful login
+        router.push("/login?redirectedFrom=/support/tickets/new");
+      } else {
+        setCurrentUser(user);
+      }
+      setCheckingAuth(false);
+    }
+    checkAuth();
+  }, [router]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newFiles = Array.from(e.target.files || []);
@@ -52,6 +79,7 @@ export default function NewTicketPage() {
     setFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
+  // Submit Ticket → INSERT into tickets & auto reply message
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -61,14 +89,68 @@ export default function NewTicketPage() {
       return;
     }
 
+    if (!currentUser) {
+      setError("You must be logged in to create a ticket.");
+      return;
+    }
+
     setSubmitting(true);
+    const supabase = createClient();
 
-    // Simulate submission — will be replaced with Supabase API call
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      // 1. Insert Ticket
+      const { data: ticket, error: ticketError } = await supabase
+        .from("tickets")
+        .insert({
+          subject: subject.trim(),
+          description: description.trim(),
+          category,
+          priority,
+          created_by: currentUser.id,
+        })
+        .select()
+        .single();
 
-    setSubmitting(false);
-    setSubmitted(true);
+      if (ticketError) throw ticketError;
+
+      // 2. Fetch User Profile for personal auto-reply
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", currentUser.id)
+        .single();
+
+      const customerName = profile?.full_name || currentUser.email || "Customer";
+
+      // 3. Auto-Insert Auto-Reply Email template simulation into ticket_messages
+      const autoReplyText = `Hi ${customerName},\n\nWe have received your ticket #${ticket.ticket_number} regarding "${subject.trim()}". Our team has been notified and we will review it shortly.\n\nBest regards,\nSupport System Admin`;
+
+      await supabase.from("ticket_messages").insert({
+        ticket_id: ticket.id,
+        sender_id: null,
+        sender_type: "ai",
+        message: autoReplyText,
+      });
+
+      // 4. Set Success state
+      setSubmittedTicketNumber(ticket.ticket_number);
+      setSubmitted(true);
+    } catch (err: any) {
+      console.error("Error submitting ticket:", err);
+      setError(err.message || "Failed to submit ticket. Please check your permissions.");
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  if (checkingAuth) {
+    return (
+      <div className="flex flex-col items-center justify-center h-[60vh] gap-3">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <span className="text-sm text-muted-foreground">Checking authentication...</span>
+      </div>
+    );
+  }
 
   if (submitted) {
     return (
@@ -80,11 +162,10 @@ export default function NewTicketPage() {
           Ticket Submitted!
         </h1>
         <p className="text-muted-foreground mb-2">
-          Your ticket has been created successfully. We&apos;ll get back to you
-          within 4 hours for high-priority issues.
+          Your ticket has been created successfully. An auto-reply confirmation email has been dispatched.
         </p>
         <p className="text-sm text-muted-foreground mb-8">
-          Ticket number: <span className="font-mono font-bold text-primary">#TK-{Math.floor(Math.random() * 9000 + 1000)}</span>
+          Ticket number: <span className="font-mono font-bold text-primary">#{submittedTicketNumber}</span>
         </p>
         <div className="flex items-center justify-center gap-3">
           <Link

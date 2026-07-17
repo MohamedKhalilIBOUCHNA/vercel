@@ -1,0 +1,1013 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import {
+  Clock,
+  User,
+  Send,
+  Star,
+  MoreHorizontal,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Mail,
+  AlertCircle,
+  CheckCircle2,
+  MessageSquare,
+  StickyNote,
+  UserPlus,
+  Calendar,
+  XCircle,
+  Forward,
+  Plus,
+  X,
+  Trash2,
+} from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+
+// ─── Types ───────────────────────────────────────────────────────────────────
+
+type TicketStatus =
+  | "open"
+  | "in_progress"
+  | "waiting_on_customer"
+  | "resolved"
+  | "closed";
+
+const statusConfig: Record<
+  TicketStatus,
+  { label: string; color: string; bg: string; icon: any }
+> = {
+  open: {
+    label: "Open",
+    color: "text-blue-500",
+    bg: "bg-blue-500/10",
+    icon: AlertCircle,
+  },
+  in_progress: {
+    label: "In Progress",
+    color: "text-amber-500",
+    bg: "bg-amber-500/10",
+    icon: Clock,
+  },
+  waiting_on_customer: {
+    label: "Waiting on Customer",
+    color: "text-orange-500",
+    bg: "bg-orange-500/10",
+    icon: Clock,
+  },
+  resolved: {
+    label: "Resolved",
+    color: "text-emerald-500",
+    bg: "bg-emerald-500/10",
+    icon: CheckCircle2,
+  },
+  closed: {
+    label: "Closed",
+    color: "text-muted-foreground",
+    bg: "bg-secondary",
+    icon: CheckCircle2,
+  },
+};
+
+const priorityConfig: Record<
+  string,
+  { label: string; dot: string; color: string }
+> = {
+  low: { label: "Low", dot: "bg-green-500", color: "text-green-500" },
+  medium: { label: "Medium", dot: "bg-amber-500", color: "text-amber-500" },
+  high: { label: "High", dot: "bg-orange-500", color: "text-orange-500" },
+  urgent: { label: "Urgent", dot: "bg-red-500", color: "text-red-500" },
+};
+
+const categories = [
+  "GPU & Infrastructure",
+  "Billing & Account",
+  "Training & Certifications",
+  "Account Access",
+  "Performance Issue",
+  "Bug Report",
+  "Feature Request",
+  "Other",
+];
+
+interface TicketDetail {
+  id: string;
+  ticket_number: number;
+  subject: string;
+  description: string;
+  status: TicketStatus;
+  priority: string;
+  category: string | null;
+  created_by: string | null;
+  assigned_to: string | null;
+  created_at: string;
+  updated_at: string;
+  creator?: { full_name: string | null; company: string | null } | null;
+  assignee?: { full_name: string | null } | null;
+}
+
+interface TicketMessage {
+  id: string;
+  ticket_id: string;
+  sender_id: string | null;
+  sender_type: "customer" | "agent" | "ai";
+  message: string;
+  attachments: any[];
+  created_at: string;
+  sender?: { full_name: string | null; role: string | null } | null;
+}
+
+interface SidebarTicket {
+  id: string;
+  ticket_number: number;
+  subject: string;
+  status: TicketStatus;
+  created_at: string;
+  creator?: { full_name: string | null } | null;
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function timeAgo(dateStr: string): string {
+  const diff = Date.now() - new Date(dateStr).getTime();
+  const minutes = Math.floor(diff / 60000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  return `${days}d`;
+}
+
+function formatFullDate(dateStr: string): string {
+  return new Date(dateStr).toLocaleDateString("en-US", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+// ─── Component ───────────────────────────────────────────────────────────────
+
+export default function TicketDetailPage() {
+  const params = useParams();
+  const router = useRouter();
+  const ticketId = params.id as string;
+
+  const [ticket, setTicket] = useState<TicketDetail | null>(null);
+  const [messages, setMessages] = useState<TicketMessage[]>([]);
+  const [recentTickets, setRecentTickets] = useState<SidebarTicket[]>([]);
+  const [loading, setLoading] = useState(true);
+  
+  // Interaction states
+  const [replyText, setReplyText] = useState("");
+  const [replyMode, setReplyMode] = useState<"reply" | "note">("reply");
+  const [sending, setSending] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [agentProfile, setAgentProfile] = useState<{ full_name: string | null } | null>(null);
+  
+  // Right sidebar state
+  const [editStatus, setEditStatus] = useState<string>("");
+  const [editPriority, setEditPriority] = useState<string>("");
+  const [editCategory, setEditCategory] = useState<string>("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagInput, setTagInput] = useState("");
+  
+  // UI states
+  const [isStarred, setIsStarred] = useState(false);
+  const [activeTab, setActiveTab] = useState<"threads" | "activities">("threads");
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [updating, setUpdating] = useState(false);
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // ── Fetch all data ────────────────────────────────────────────────────────
+  useEffect(() => {
+    fetchAll();
+    // Load local storage tags for simulation
+    const savedTags = localStorage.getItem(`tags-${ticketId}`);
+    if (savedTags) {
+      setTags(JSON.parse(savedTags));
+    } else {
+      setTags(["GPU", "Support"]); // Default tags
+    }
+  }, [ticketId]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  async function fetchAll() {
+    setLoading(true);
+    const supabase = createClient();
+
+    // Get current logged-in user
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) {
+      setCurrentUserId(user.id);
+      
+      // Fetch current agent's profile details
+      const { data: pData } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", user.id)
+        .single();
+      if (pData) {
+        setAgentProfile(pData);
+      }
+    }
+
+    // Fetch ticket with creator + assignee profiles
+    const { data: ticketData } = await supabase
+      .from("tickets")
+      .select(
+        `
+        *,
+        creator:profiles!tickets_created_by_fkey(full_name, company),
+        assignee:profiles!tickets_assigned_to_fkey(full_name)
+      `
+      )
+      .eq("id", ticketId)
+      .single();
+
+    if (ticketData) {
+      setTicket(ticketData as TicketDetail);
+      setEditStatus(ticketData.status);
+      setEditPriority(ticketData.priority);
+      setEditCategory(ticketData.category || "GPU & Infrastructure");
+    }
+
+    // Fetch messages with sender profile
+    const { data: messagesData } = await supabase
+      .from("ticket_messages")
+      .select(
+        `
+        *,
+        sender:profiles!ticket_messages_sender_id_fkey(full_name, role)
+      `
+      )
+      .eq("ticket_id", ticketId)
+      .order("created_at", { ascending: true });
+
+    if (messagesData) setMessages(messagesData as TicketMessage[]);
+
+    // Fetch recent tickets for left sidebar
+    const { data: recentData } = await supabase
+      .from("tickets")
+      .select(
+        `
+        id, ticket_number, subject, status, created_at,
+        creator:profiles!tickets_created_by_fkey(full_name)
+      `
+      )
+      .order("created_at", { ascending: false })
+      .limit(10);
+
+    if (recentData) setRecentTickets(recentData as SidebarTicket[]);
+
+    setLoading(false);
+  }
+
+  // ── 3.5 : Send reply ──────────────────────────────────────────────────────
+  async function handleSendReply() {
+    if (!replyText.trim() || !ticket) return;
+    setSending(true);
+
+    const supabase = createClient();
+    const { error } = await supabase.from("ticket_messages").insert({
+      ticket_id: ticket.id,
+      sender_id: currentUserId,
+      sender_type: "agent",
+      message: replyText.trim(),
+    });
+
+    if (!error) {
+      setReplyText("");
+      // Refresh messages list
+      const { data } = await supabase
+        .from("ticket_messages")
+        .select(
+          `*, sender:profiles!ticket_messages_sender_id_fkey(full_name, role)`
+        )
+        .eq("ticket_id", ticketId)
+        .order("created_at", { ascending: true });
+      if (data) setMessages(data as TicketMessage[]);
+    }
+    setSending(false);
+    // Reload ticket details
+    fetchAll();
+  }
+
+  // ── 3.6 : Assign to me ───────────────────────────────────────────────────
+  async function handleAssignToMe() {
+    if (!currentUserId || !ticket) return;
+    const supabase = createClient();
+    await supabase
+      .from("tickets")
+      .update({ assigned_to: currentUserId })
+      .eq("id", ticket.id);
+    fetchAll();
+  }
+
+  // ── 3.7 : Update properties (status, priority, type) ─────────────────────
+  async function handleUpdateProperties() {
+    if (!ticket) return;
+    setUpdating(true);
+    const supabase = createClient();
+    await supabase
+      .from("tickets")
+      .update({
+        status: editStatus,
+        priority: editPriority,
+        category: editCategory,
+      })
+      .eq("id", ticket.id);
+    
+    // Save tags simulation
+    localStorage.setItem(`tags-${ticketId}`, JSON.stringify(tags));
+
+    await fetchAll();
+    setUpdating(false);
+  }
+
+  // ── 3.7 : Quick status change from top bar ───────────────────────────────
+  async function handleQuickStatus(newStatus: TicketStatus) {
+    if (!ticket) return;
+    const supabase = createClient();
+    await supabase
+      .from("tickets")
+      .update({ status: newStatus })
+      .eq("id", ticket.id);
+    fetchAll();
+  }
+
+  // ── Delete ticket (More options action) ──────────────────────────────────
+  async function handleDeleteTicket() {
+    if (!ticket || !confirm("Are you sure you want to delete this ticket?")) return;
+    const supabase = createClient();
+    await supabase.from("tickets").delete().eq("id", ticket.id);
+    router.push("/dashboard/tickets");
+  }
+
+  // ── Scroll & Focus Reply Box ──────────────────────────────────────────────
+  function triggerReplyBox(mode: "reply" | "note") {
+    setReplyMode(mode);
+    const replyArea = document.getElementById("reply-area");
+    if (replyArea) {
+      replyArea.focus();
+      replyArea.scrollIntoView({ behavior: "smooth" });
+    }
+  }
+
+  // ── Tags logic ────────────────────────────────────────────────────────────
+  function handleAddTag(e: React.KeyboardEvent) {
+    if (e.key === "Enter" && tagInput.trim()) {
+      if (!tags.includes(tagInput.trim())) {
+        setTags([...tags, tagInput.trim()]);
+      }
+      setTagInput("");
+    }
+  }
+
+  function handleRemoveTag(tagToRemove: string) {
+    setTags(tags.filter((t) => t !== tagToRemove));
+  }
+
+  // ── Pagination logic ──────────────────────────────────────────────────────
+  const currentIndex = recentTickets.findIndex((t) => t.id === ticketId);
+  const prevTicket = currentIndex > 0 ? recentTickets[currentIndex - 1] : null;
+  const nextTicket = currentIndex < recentTickets.length - 1 ? recentTickets[currentIndex + 1] : null;
+
+  // ── Loading / Error states ────────────────────────────────────────────────
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-[calc(100vh-4rem)]">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <span className="ml-3 text-muted-foreground">Loading ticket...</span>
+      </div>
+    );
+  }
+
+  if (!ticket) {
+    return (
+      <div className="flex flex-col items-center justify-center h-[calc(100vh-4rem)] gap-3">
+        <AlertCircle className="h-12 w-12 text-muted-foreground/30" />
+        <p className="text-lg font-medium text-muted-foreground">
+          Ticket not found
+        </p>
+        <Link
+          href="/dashboard/tickets"
+          className="text-sm text-primary hover:text-primary/80 font-medium"
+        >
+          ← Back to tickets
+        </Link>
+      </div>
+    );
+  }
+
+  const sc = statusConfig[ticket.status] || statusConfig.open;
+
+  return (
+    <div className="flex h-[calc(100vh-4rem)] overflow-hidden -m-4 sm:-m-6 lg:-m-8">
+      {/* ════════════════════════════════════════════════════════════════════
+          LEFT SIDEBAR — Recent tickets list (like Freshdesk)
+          ════════════════════════════════════════════════════════════════════ */}
+      <div className="w-[280px] border-r border-border bg-card shrink-0 flex-col overflow-hidden hidden lg:flex">
+        {/* Sidebar header */}
+        <div className="px-4 py-3 border-b border-border flex items-center gap-2">
+          <Link
+            href="/dashboard/tickets"
+            className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Link>
+          <span className="text-xs text-muted-foreground font-medium">
+            Date created
+          </span>
+          <ChevronDown className="h-3 w-3 text-muted-foreground" />
+        </div>
+
+        {/* Recent tickets */}
+        <div className="flex-1 overflow-y-auto">
+          {recentTickets.map((rt) => {
+            const isActive = rt.id === ticketId;
+            return (
+              <Link
+                key={rt.id}
+                href={`/dashboard/tickets/${rt.id}`}
+                className={`block px-4 py-3 border-b border-border/50 hover:bg-secondary/30 transition-colors relative ${
+                  isActive ? "bg-secondary/20" : ""
+                }`}
+              >
+                {/* Active indicator bar */}
+                {isActive && (
+                  <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-primary rounded-r" />
+                )}
+                <div className="flex items-start gap-3">
+                  {/* Avatar */}
+                  <div className="h-9 w-9 rounded-full bg-gradient-to-br from-primary/20 to-primary/5 border border-primary/10 flex items-center justify-center text-xs font-bold text-primary shrink-0">
+                    {(rt.creator?.full_name || "?").charAt(0).toUpperCase()}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-foreground truncate">
+                        {rt.creator?.full_name || "Unknown"}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground shrink-0 flex items-center gap-1">
+                        <Clock className="h-3 w-3" />
+                        {timeAgo(rt.created_at)}
+                      </span>
+                    </div>
+                    <p className="text-xs font-medium text-foreground/70 truncate mt-0.5">
+                      {rt.subject}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground truncate mt-0.5 flex items-center gap-1">
+                      <Mail className="h-3 w-3 shrink-0" />
+                      Click to view...
+                    </p>
+                  </div>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ════════════════════════════════════════════════════════════════════
+          CENTER — Conversation thread
+          ════════════════════════════════════════════════════════════════════ */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        {/* ── Top action bar (Freshdesk style) ── */}
+        <div className="flex items-center justify-between px-4 py-2 border-b border-border bg-card shrink-0">
+          <div className="flex items-center gap-0.5">
+            {/* Back button on mobile */}
+            <Link
+              href="/dashboard/tickets"
+              className="lg:hidden p-1.5 rounded hover:bg-secondary text-muted-foreground transition-colors mr-1"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Link>
+            {/* Star toggle */}
+            <button
+              onClick={() => setIsStarred(!isStarred)}
+              className={`p-1.5 rounded hover:bg-secondary transition-colors ${
+                isStarred ? "text-amber-400" : "text-muted-foreground"
+              }`}
+            >
+              <Star className="h-4 w-4 fill-current" />
+            </button>
+            <button
+              onClick={() => triggerReplyBox("reply")}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm text-muted-foreground hover:bg-secondary transition-colors"
+            >
+              <Mail className="h-3.5 w-3.5" />
+              Reply
+            </button>
+            <button
+              onClick={() => triggerReplyBox("note")}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm text-muted-foreground hover:bg-secondary transition-colors"
+            >
+              <StickyNote className="h-3.5 w-3.5" />
+              Note
+            </button>
+            <button
+              onClick={() => alert("Forwarding options will be available when mailing servers are configured.")}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm text-muted-foreground hover:bg-secondary transition-colors hidden sm:flex"
+            >
+              <Forward className="h-3.5 w-3.5" />
+              Forward
+            </button>
+            {/* Quick Close button */}
+            <button
+              onClick={() => handleQuickStatus("closed")}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm text-muted-foreground hover:bg-red-500/10 hover:text-red-400 transition-colors"
+            >
+              <XCircle className="h-3.5 w-3.5" />
+              Close
+            </button>
+            
+            {/* More Menu Dropdown */}
+            <div className="relative">
+              <button
+                onClick={() => setShowMoreMenu(!showMoreMenu)}
+                className="p-1.5 rounded hover:bg-secondary text-muted-foreground transition-colors"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+              {showMoreMenu && (
+                <div className="absolute left-0 mt-1.5 w-40 bg-card border border-border rounded-lg shadow-xl py-1 z-30 animate-in fade-in slide-in-from-top-2 duration-150">
+                  <button
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      handleDeleteTicket();
+                    }}
+                    className="flex w-full items-center gap-2 px-3.5 py-2 text-xs text-red-400 hover:bg-red-500/10 text-left"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete Ticket
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Threads / Activities tabs */}
+            <div className="hidden sm:flex items-center rounded-md border border-border overflow-hidden text-xs">
+              <span
+                onClick={() => setActiveTab("threads")}
+                className={`px-3 py-1.5 cursor-pointer font-medium ${
+                  activeTab === "threads"
+                    ? "bg-primary/10 text-primary"
+                    : "text-muted-foreground hover:bg-secondary transition-colors"
+                }`}
+              >
+                Threads
+              </span>
+              <span
+                onClick={() => setActiveTab("activities")}
+                className={`px-3 py-1.5 cursor-pointer font-medium ${
+                  activeTab === "activities"
+                    ? "bg-primary/10 text-primary"
+                    : "text-muted-foreground hover:bg-secondary transition-colors"
+                }`}
+              >
+                Activities
+              </span>
+            </div>
+            
+            {/* Prev/Next dynamic navigation */}
+            <div className="flex items-center border border-border rounded-md">
+              <button
+                onClick={() => prevTicket && router.push(`/dashboard/tickets/${prevTicket.id}`)}
+                disabled={!prevTicket}
+                className="p-1.5 hover:bg-secondary text-muted-foreground disabled:opacity-30 disabled:cursor-not-allowed transition-colors border-r border-border"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                onClick={() => nextTicket && router.push(`/dashboard/tickets/${nextTicket.id}`)}
+                disabled={!nextTicket}
+                className="p-1.5 hover:bg-secondary text-muted-foreground disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* ── Scrollable conversation area ── */}
+        <div className="flex-1 overflow-y-auto">
+          {activeTab === "threads" ? (
+            <div className="max-w-3xl mx-auto px-6 py-6">
+              {/* Ticket subject */}
+              <div className="flex items-start gap-3 mb-5">
+                <div
+                  className={`h-8 w-8 rounded-md ${sc.bg} flex items-center justify-center shrink-0 mt-0.5`}
+                >
+                  <Mail className={`h-4 w-4 ${sc.color}`} />
+                </div>
+                <h1 className="text-xl font-bold text-foreground leading-tight">
+                  {ticket.subject}
+                </h1>
+              </div>
+
+              {/* Original description — light background like Freshdesk */}
+              <div className="rounded-lg bg-amber-500/5 border border-amber-500/10 px-5 py-4 mb-8">
+                <p className="text-sm text-foreground/90 leading-relaxed whitespace-pre-wrap">
+                  {ticket.description}
+                </p>
+              </div>
+
+              {/* Messages thread */}
+              <div className="space-y-8">
+                {messages.map((msg) => {
+                  const isAgent = msg.sender_type === "agent";
+                  const isAI = msg.sender_type === "ai";
+                  const senderName =
+                    msg.sender?.full_name ||
+                    (isAgent
+                      ? "Customer Service"
+                      : isAI
+                      ? "AI Assistant"
+                      : ticket.creator?.full_name || "Customer");
+                  const senderLabel = isAgent
+                    ? "replied"
+                    : isAI
+                    ? "suggested"
+                    : "replied";
+
+                  return (
+                    <div key={msg.id} className="group">
+                      {/* Message header */}
+                      <div className="flex items-center gap-3 mb-2.5">
+                        <div
+                          className={`h-9 w-9 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                            isAgent
+                              ? "bg-teal-500/15 text-teal-500 border border-teal-500/20"
+                              : isAI
+                              ? "bg-violet-500/15 text-violet-500 border border-violet-500/20"
+                              : "bg-primary/10 text-primary border border-primary/10"
+                          }`}
+                        >
+                          {senderName.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span
+                              className={`text-sm font-semibold ${
+                                isAgent ? "text-teal-500" : "text-foreground"
+                              }`}
+                            >
+                              {senderName}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {senderLabel} · {timeAgo(msg.created_at)} ago
+                            </span>
+                            <span className="text-[10px] text-muted-foreground/60 hidden sm:inline">
+                              ({formatFullDate(msg.created_at)})
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Message body */}
+                      <div className="ml-12 text-sm text-foreground/85 leading-relaxed whitespace-pre-wrap">
+                        {msg.message}
+                      </div>
+                    </div>
+                  );
+                })}
+                <div ref={messagesEndRef} />
+              </div>
+
+              {/* Empty state if no messages yet */}
+              {messages.length === 0 && (
+                <div className="text-center py-10 text-muted-foreground">
+                  <MessageSquare className="h-10 w-10 mx-auto mb-3 opacity-20" />
+                  <p className="text-sm">
+                    No replies yet. Start the conversation below.
+                  </p>
+                </div>
+              )}
+            </div>
+          ) : (
+            /* Activities Log View */
+            <div className="max-w-3xl mx-auto px-6 py-10 space-y-6">
+              <h2 className="text-base font-bold text-foreground">Activity Log</h2>
+              <div className="space-y-4 relative border-l border-border pl-5 ml-2.5">
+                <div className="relative">
+                  <div className="absolute -left-[26px] top-1 h-3.5 w-3.5 rounded-full border bg-background border-emerald-500" />
+                  <p className="text-sm font-medium text-foreground">Ticket Status changed to {ticket.status}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Updated recently by System Agent</p>
+                </div>
+                <div className="relative">
+                  <div className="absolute -left-[26px] top-1 h-3.5 w-3.5 rounded-full border bg-background border-primary" />
+                  <p className="text-sm font-medium text-foreground">Ticket Created successfully</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Created on {formatFullDate(ticket.created_at)}</p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ── Reply area at bottom (Freshdesk style) ── */}
+        <div className="border-t border-border bg-card px-6 py-4 shrink-0">
+          <div className="max-w-3xl mx-auto flex items-start gap-3">
+            {/* Agent avatar */}
+            <div className="h-9 w-9 rounded-full bg-teal-500/15 text-teal-500 border border-teal-500/20 flex items-center justify-center text-xs font-bold shrink-0 mt-1">
+              {agentProfile?.full_name ? agentProfile.full_name.charAt(0).toUpperCase() : "A"}
+            </div>
+            <div className="flex-1">
+              {/* Reply / Note tabs */}
+              <div className="flex items-center gap-0 mb-3 border-b border-border">
+                <button
+                  onClick={() => setReplyMode("reply")}
+                  className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 transition-colors ${
+                    replyMode === "reply"
+                      ? "border-primary text-primary"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  Reply
+                </button>
+                <button
+                  onClick={() => setReplyMode("note")}
+                  className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 transition-colors ${
+                    replyMode === "note"
+                      ? "border-primary text-primary"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <StickyNote className="h-3.5 w-3.5" />
+                  Note
+                </button>
+              </div>
+
+              {/* Text area + send button */}
+              <div className="relative">
+                <textarea
+                  id="reply-area"
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey))
+                      handleSendReply();
+                  }}
+                  placeholder={
+                    replyMode === "reply"
+                      ? "Type your response to customer..."
+                      : "Type a private note (only visible to support agents)..."
+                  }
+                  rows={3}
+                  className="w-full rounded-lg border border-border bg-background px-4 py-3 pr-14 text-sm text-foreground placeholder:text-muted-foreground/50 resize-none focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all"
+                />
+                <button
+                  onClick={handleSendReply}
+                  disabled={!replyText.trim() || sending}
+                  className="absolute bottom-3 right-3 h-9 w-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center hover:bg-primary/90 disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-sm"
+                >
+                  {sending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+              <p className="text-[10px] text-muted-foreground/40 mt-1.5">
+                Press Ctrl+Enter to send
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ════════════════════════════════════════════════════════════════════
+          RIGHT SIDEBAR — Ticket Properties (Freshdesk style)
+          ════════════════════════════════════════════════════════════════════ */}
+      <div className="w-[300px] border-l border-border bg-card shrink-0 flex flex-col overflow-hidden hidden xl:flex">
+        {/* Status header */}
+        <div className="px-5 py-4 border-b border-border">
+          <span className={`text-lg font-bold ${sc.color}`}>{sc.label}</span>
+          <div className="flex items-center gap-1.5 mt-2 text-xs text-muted-foreground">
+            <Calendar className="h-3.5 w-3.5 text-emerald-500" />
+            <span>Created {formatFullDate(ticket.created_at)}</span>
+          </div>
+        </div>
+
+        {/* Scrollable properties */}
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            Properties
+          </h3>
+
+          {/* Simulated Tags */}
+          <div>
+            <label className="text-xs text-muted-foreground mb-1.5 block">
+              Tags
+            </label>
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {tags.map((tag, i) => (
+                <span
+                  key={i}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs bg-secondary text-foreground border border-border"
+                >
+                  {tag}
+                  <button
+                    onClick={() => handleRemoveTag(tag)}
+                    className="hover:text-red-400 transition-colors ml-0.5 text-[9px]"
+                  >
+                    ✕
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                value={tagInput}
+                onChange={(e) => setTagInput(e.target.value)}
+                onKeyDown={handleAddTag}
+                placeholder="Type tag & press Enter"
+                className="w-full h-8 rounded-lg border border-border bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+          </div>
+
+          {/* Type / Category */}
+          <div>
+            <label className="text-xs text-muted-foreground mb-1.5 block">
+              Type
+            </label>
+            <div className="relative">
+              <select
+                value={editCategory}
+                onChange={(e) => setEditCategory(e.target.value)}
+                className="w-full h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50"
+              >
+                {categories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+            </div>
+          </div>
+
+          {/* Status dropdown */}
+          <div>
+            <label className="text-xs text-muted-foreground mb-1.5 block">
+              Status <span className="text-red-500">*</span>
+            </label>
+            <div className="relative">
+              <select
+                value={editStatus}
+                onChange={(e) => setEditStatus(e.target.value)}
+                className="w-full h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50"
+              >
+                {Object.entries(statusConfig).map(([key, cfg]) => (
+                  <option key={key} value={key}>
+                    {cfg.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+            </div>
+          </div>
+
+          {/* Priority dropdown with color dot */}
+          <div>
+            <label className="text-xs text-muted-foreground mb-1.5 block">
+              Priority
+            </label>
+            <div className="relative flex items-center gap-2">
+              <span
+                className={`h-2.5 w-2.5 rounded-sm shrink-0 ${
+                  priorityConfig[editPriority]?.dot || "bg-gray-400"
+                }`}
+              />
+              <select
+                value={editPriority}
+                onChange={(e) => setEditPriority(e.target.value)}
+                className="flex-1 h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50"
+              >
+                {Object.entries(priorityConfig).map(([key, cfg]) => (
+                  <option key={key} value={key}>
+                    {cfg.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+            </div>
+          </div>
+
+          {/* Assigned to / Assign to me */}
+          <div>
+            <label className="text-xs text-muted-foreground mb-1.5 block">
+              Assigned to
+            </label>
+            {ticket.assignee?.full_name ? (
+              <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-secondary/50 border border-border">
+                <div className="h-6 w-6 rounded-full bg-teal-500/15 flex items-center justify-center text-[10px] font-bold text-teal-500">
+                  {ticket.assignee.full_name.charAt(0).toUpperCase()}
+                </div>
+                <span className="text-sm text-foreground">
+                  {ticket.assignee.full_name}
+                </span>
+              </div>
+            ) : (
+              <button
+                onClick={handleAssignToMe}
+                className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg border border-dashed border-primary/30 text-sm text-primary hover:bg-primary/5 transition-colors font-medium"
+              >
+                <UserPlus className="h-4 w-4" />
+                Assign to me
+              </button>
+            )}
+          </div>
+
+          {/* Creator info */}
+          <div>
+            <label className="text-xs text-muted-foreground mb-1.5 block">
+              Created by
+            </label>
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-secondary/30">
+              <div className="h-6 w-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary">
+                {(ticket.creator?.full_name || "?").charAt(0).toUpperCase()}
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="text-sm text-foreground truncate max-w-[130px]" title={ticket.creator?.full_name || "Unknown"}>
+                  {ticket.creator?.full_name || "Unknown"}
+                </span>
+                {ticket.creator?.company && (
+                  <span className="text-xs text-muted-foreground truncate max-w-[80px]" title={ticket.creator.company}>
+                    ({ticket.creator.company})
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Quick status actions */}
+          <div>
+            <label className="text-xs text-muted-foreground mb-1.5 block">
+              Quick actions
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => handleQuickStatus("resolved")}
+                disabled={ticket.status === "resolved"}
+                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-500/20 text-xs font-medium text-emerald-500 hover:bg-emerald-500/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Resolve
+              </button>
+              <button
+                onClick={() => handleQuickStatus("closed")}
+                disabled={ticket.status === "closed"}
+                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-border text-xs font-medium text-muted-foreground hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Update button (sticky bottom like Freshdesk) */}
+        <div className="px-5 py-4 border-t border-border shrink-0">
+          <button
+            onClick={handleUpdateProperties}
+            disabled={
+              updating ||
+              (editStatus === ticket.status &&
+                editPriority === ticket.priority &&
+                editCategory === (ticket.category || "GPU & Infrastructure"))
+            }
+            className="w-full py-2.5 rounded-lg bg-teal-600 text-white text-sm font-medium hover:bg-teal-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          >
+            {updating ? (
+              <span className="flex items-center justify-center gap-2">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Updating...
+              </span>
+            ) : (
+              "Update"
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
