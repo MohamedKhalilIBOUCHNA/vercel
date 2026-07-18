@@ -166,15 +166,15 @@ export default function TicketsPage() {
             <div
               key={msg.id}
               className={`rounded-xl border p-4 ${msg.senderType === "agent"
-                  ? "border-primary/20 bg-primary/5 ml-4 sm:ml-8"
-                  : "border-border bg-card mr-4 sm:mr-8"
+                ? "border-primary/20 bg-primary/5 ml-4 sm:ml-8"
+                : "border-border bg-card mr-4 sm:mr-8"
                 }`}
             >
               <div className="flex items-center gap-2 mb-2">
                 <div
                   className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold ${msg.senderType === "agent"
-                      ? "bg-primary/20 text-primary"
-                      : "bg-secondary text-muted-foreground"
+                    ? "bg-primary/20 text-primary"
+                    : "bg-secondary text-muted-foreground"
                     }`}
                 >
                   {msg.senderType === "agent" ? "A" : "Y"}
@@ -255,8 +255,8 @@ export default function TicketsPage() {
               key={status}
               onClick={() => setStatusFilter(status)}
               className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-all ${statusFilter === status
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-secondary text-muted-foreground hover:text-foreground"
+                ? "bg-primary text-primary-foreground"
+                : "bg-secondary text-muted-foreground hover:text-foreground"
                 }`}
             >
               {status === "all"

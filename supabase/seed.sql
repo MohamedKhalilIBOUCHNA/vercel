@@ -160,9 +160,9 @@ ON CONFLICT (id) DO NOTHING;
 -- Seed KB Articles
 INSERT INTO public.kb_articles (id, category_id, title, slug, content, tags, published, view_count, helpful_count, not_helpful_count) VALUES
 -- Article 1 (Getting Started)
-('a0000000-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000001', 
-'How to connect to your GPU instance via SSH', 
-'connect-gpu-ssh', 
+('a0000000-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000001',
+'How to connect to your GPU instance via SSH',
+'connect-gpu-ssh',
 '# How to connect to your GPU instance via SSH
 
 To connect to your leased GPU or DGX instance on MyDGX, follow this guide. Once your instance is allocated and its status changes to **Running**, you will receive an SSH connection string in your dashboard.
@@ -185,13 +185,13 @@ To connect to your leased GPU or DGX instance on MyDGX, follow this guide. Once 
 
 ### Troubleshooting
 - **Permission denied (publickey):** Verify that you are pointing to the correct private key, and that its permissions are strictly `400`.
-- **Connection timeout:** Ensure you aren''t behind a corporate firewall that blocks custom SSH ports. Contact support if the node IP does not respond to ping.', 
+- **Connection timeout:** Ensure you aren''t behind a corporate firewall that blocks custom SSH ports. Contact support if the node IP does not respond to ping.',
 ARRAY['ssh', 'connect', 'getting started', 'key'], true, 142, 23, 2),
 
 -- Article 2 (Getting Started)
-('a0000000-0000-0000-0000-000000000002', 'c0000000-0000-0000-0000-000000000001', 
-'Creating and managing your MyDGX account', 
-'manage-mydgx-account', 
+('a0000000-0000-0000-0000-000000000002', 'c0000000-0000-0000-0000-000000000001',
+'Creating and managing your MyDGX account',
+'manage-mydgx-account',
 '# Creating and managing your MyDGX account
 
 Welcome to MyDGX, Morocco''s sovereign GPU cloud. Creating an account is simple, but company accounts require verification to access high-end nodes (DGX A100).
@@ -204,13 +204,13 @@ Welcome to MyDGX, Morocco''s sovereign GPU cloud. Creating an account is simple,
 
 ### Personal vs. Corporate Account
 - **Personal:** Grants immediate access to RTX A6000 and L40S instances. Subject to lower credit limits.
-- **Corporate:** Unlocks custom quotas, post-payment terms, and dedicated DGX pods. To verify your corporate account, upload your ICE (Identifiant Commun de l''Entreprise) and RC (Registre du Commerce) in the account settings panel.', 
+- **Corporate:** Unlocks custom quotas, post-payment terms, and dedicated DGX pods. To verify your corporate account, upload your ICE (Identifiant Commun de l''Entreprise) and RC (Registre du Commerce) in the account settings panel.',
 ARRAY['account', 'sign up', 'verification', 'profile', 'ICE'], true, 98, 12, 1),
 
 -- Article 3 (GPU & Infrastructure)
-('a0000000-0000-0000-0000-000000000003', 'c0000000-0000-0000-0000-000000000002', 
-'Running Docker containers on MyDGX nodes', 
-'docker-containers-setup', 
+('a0000000-0000-0000-0000-000000000003', 'c0000000-0000-0000-0000-000000000002',
+'Running Docker containers on MyDGX nodes',
+'docker-containers-setup',
 '# Running Docker containers on MyDGX nodes
 
 All MyDGX GPU instances come pre-configured with the **NVIDIA Container Toolkit** to run GPU-accelerated Docker containers out of the box.
@@ -304,13 +304,13 @@ Check whether another process on the same instance is holding memory before assu
 - Lower the batch size (e.g., 64 → 32) and retry.
 - Clear cached allocations between runs:
 =======
-```', 
+```',
 ARRAY['docker', 'containers', 'gpu', 'nvidia-smi', 'docker-compose'], true, 210, 45, 3),
 
 -- Article 4 (GPU & Infrastructure)
-('a0000000-0000-0000-0000-000000000004', 'c0000000-0000-0000-0000-000000000002', 
-'Submitting batch jobs using SLURM workloads', 
-'slurm-batch-jobs', 
+('a0000000-0000-0000-0000-000000000004', 'c0000000-0000-0000-0000-000000000002',
+'Submitting batch jobs using SLURM workloads',
+'slurm-batch-jobs',
 '# Submitting batch jobs using SLURM workloads
 
 For multi-node training and shared cluster setups, MyDGX utilizes the **SLURM workload manager** to queue, allocate, and execute computations.
@@ -344,13 +344,13 @@ python3 train.py --epochs 50 --batch-size 128
 Submit the script with:
 ```bash
 sbatch job.sh
-```', 
+```',
 ARRAY['slurm', 'batch', 'sinfo', 'sbatch', 'gpu cluster', 'cuda'], true, 115, 18, 0),
 
 -- Article 5 (GPU & Infrastructure)
-('a0000000-0000-0000-0000-000000000005', 'c0000000-0000-0000-0000-000000000002', 
-'Troubleshooting PyTorch CUDA Out Of Memory (OOM) errors', 
-'pytorch-cuda-oom-troubleshooting', 
+('a0000000-0000-0000-0000-000000000005', 'c0000000-0000-0000-0000-000000000002',
+'Troubleshooting PyTorch CUDA Out Of Memory (OOM) errors',
+'pytorch-cuda-oom-troubleshooting',
 '# Troubleshooting PyTorch CUDA Out Of Memory (OOM) errors
 
 A common error when training deep learning models is: `RuntimeError: CUDA out of memory. Tried to allocate...`. Here is how to diagnose and fix VRAM issues on MyDGX.
@@ -541,13 +541,13 @@ INSERT INTO public.faqs (question, answer, category, sort_order, published) VALU
 If your model requires more VRAM (e.g., LLM fine-tuning), upgrade your instance:
 - **RTX A6000:** 48 GB VRAM.
 - **NVIDIA L40S:** 48 GB VRAM (faster tensor cores).
-- **DGX A100:** 80 GB SXM4 VRAM with high-speed NVLink interconnect.', 
+- **DGX A100:** 80 GB SXM4 VRAM with high-speed NVLink interconnect.',
 ARRAY['cuda', 'oom', 'pytorch', 'vram', 'nvidia-smi'], true, 310, 89, 4),
 
 -- Article 6 (GPU & Infrastructure)
-('a0000000-0000-0000-0000-000000000006', 'c0000000-0000-0000-0000-000000000002', 
-'Mounting persistent storage volumes to your instances', 
-'mounting-persistent-storage-volumes', 
+('a0000000-0000-0000-0000-000000000006', 'c0000000-0000-0000-0000-000000000002',
+'Mounting persistent storage volumes to your instances',
+'mounting-persistent-storage-volumes',
 '# Mounting persistent storage volumes to your instances
 
 MyDGX instances are ephemeral by default, meaning data on the root partition is lost when the instance is deleted. For persistent data storage, always attach a **Persistent Storage Volume**.
@@ -585,13 +585,13 @@ Once attached, you must format (if first time) and mount it to a directory on yo
 To auto-mount on reboot, add this entry to your `/etc/fstab` file:
 ```text
 /dev/vdb  /mnt/data  ext4  defaults,nofail  0  2
-```', 
+```',
 ARRAY['storage', 'volume', 'mount', 'ext4', 'persistent'], true, 160, 31, 1),
 
 -- Article 7 (Billing & Account)
-('a0000000-0000-0000-0000-000000000007', 'c0000000-0000-0000-0000-000000000003', 
-'Pricing structure and payment options', 
-'pricing-payment-options', 
+('a0000000-0000-0000-0000-000000000007', 'c0000000-0000-0000-0000-000000000003',
+'Pricing structure and payment options',
+'pricing-payment-options',
 '# Pricing structure and payment options
 
 We offer flexible billing plans to accommodate academic researchers, startups, and large scale enterprises in Morocco and abroad.
@@ -606,13 +606,13 @@ We offer flexible billing plans to accommodate academic researchers, startups, a
 ### Payment Methods
 1. **Credit Cards:** Visa, Mastercard, CMI (Moroccan Interbank Card). Credits are added instantly.
 2. **Bank Transfer (Virement):** Minimum transfer of 2,000 MAD. Credits will be loaded to the portal once transfer confirmation is verified (typically 24-48 business hours).
-3. **Purchase Order (Bon de Commande):** Available for verified corporate accounts and public universities. Custom contracts and invoices are generated. Contact `sales@mydgx.ma` to arrange corporate billing terms.', 
+3. **Purchase Order (Bon de Commande):** Available for verified corporate accounts and public universities. Custom contracts and invoices are generated. Contact `sales@mydgx.ma` to arrange corporate billing terms.',
 ARRAY['pricing', 'billing', 'payment', 'MAD', 'bank transfer', 'bon de commande'], true, 185, 29, 0),
 
 -- Article 8 (Billing & Account)
-('a0000000-0000-0000-0000-000000000008', 'c0000000-0000-0000-0000-000000000003', 
-'How credit quotas and billing allocations work', 
-'credit-quotas-billing', 
+('a0000000-0000-0000-0000-000000000008', 'c0000000-0000-0000-0000-000000000003',
+'How credit quotas and billing allocations work',
+'credit-quotas-billing',
 '# How credit quotas and billing allocations work
 
 To manage cluster workloads and prevent unexpected spending, MyDGX utilizes a credit quota allocation model.
@@ -628,13 +628,13 @@ New accounts have a default concurrent resource quota of:
 - Maximum 1 active L40S node.
 - 0 DGX A100 nodes.
 
-To request a quota increase, go to your **Quotas** page in the dashboard and submit an increase form, detailing your workload and duration requirements.', 
+To request a quota increase, go to your **Quotas** page in the dashboard and submit an increase form, detailing your workload and duration requirements.',
 ARRAY['billing', 'quota', 'credits', 'suspension', 'sales'], true, 76, 11, 2),
 
 -- Article 9 (Training & Certifications)
-('a0000000-0000-0000-0000-000000000009', 'c0000000-0000-0000-0000-000000000004', 
-'Nvidia Deep Learning Institute (DLI) courses and scheduling', 
-'nvidia-dli-courses', 
+('a0000000-0000-0000-0000-000000000009', 'c0000000-0000-0000-0000-000000000004',
+'Nvidia Deep Learning Institute (DLI) courses and scheduling',
+'nvidia-dli-courses',
 '# Nvidia Deep Learning Institute (DLI) courses and scheduling
 
 As Rkicy Technology is a certified partner, MyDGX organizes local, instructor-led **Nvidia Deep Learning Institute (DLI)** workshops in Morocco.
@@ -649,13 +649,13 @@ We offer DLI certifications in:
 1. Head to the **Formations & Certifications** section on our homepage.
 2. Select the course you wish to attend and fill out the request form.
 3. Once approved, you will receive an invoice. Payment confirms registration.
-4. You will get a dedicated classroom link and temporary GPU credits to perform lab exercises during the workshop.', 
+4. You will get a dedicated classroom link and temporary GPU credits to perform lab exercises during the workshop.',
 ARRAY['dli', 'nvidia', 'courses', 'training', 'certification', 'workshops'], true, 220, 52, 1),
 
 -- Article 10 (Training & Certifications)
-('a0000000-0000-0000-0000-000000000010', 'c0000000-0000-0000-0000-000000000004', 
-'Getting certified as an Nvidia DLI Instructor', 
-'dli-instructor-certification', 
+('a0000000-0000-0000-0000-000000000010', 'c0000000-0000-0000-0000-000000000004',
+'Getting certified as an Nvidia DLI Instructor',
+'dli-instructor-certification',
 '# Getting certified as an Nvidia DLI Instructor
 
 If you are an academic professor or professional trainer in Morocco, you can partner with Rkicy Technology to become a certified **Nvidia DLI Certified Instructor**.
@@ -671,7 +671,7 @@ If you are an academic professor or professional trainer in Morocco, you can par
 - Right to run Nvidia-branded courses in your university or company.
 - Nvidia certificate and recognition badge in their public directory.
 
-Contact `dli-support@mydgx.ma` to submit your application and request sponsorship.', 
+Contact `dli-support@mydgx.ma` to submit your application and request sponsorship.',
 ARRAY['dli', 'instructor', 'certification', 'training', 'partner'], true, 130, 24, 0);
 
 -- Seed FAQs

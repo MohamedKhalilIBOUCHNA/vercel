@@ -23,7 +23,20 @@ export async function POST(
     if (!message) {
       return NextResponse.json({ error: 'Message is required' }, { status: 400 });
     }
+    ;
     const supabase = await createClient();
+    // Save user message
+    const { error: userMessageError } = await supabase
+      .from("chat_messages")
+      .insert({
+        session_id: sessionId,
+        role: "user",
+        content: message,
+      });
+
+    if (userMessageError) {
+      console.error("Error saving user message:", userMessageError);
+    }
     const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
 
     // 1. Generate embedding for user's query
@@ -82,13 +95,20 @@ Never invent pricing or GPU models that are not listed in the context.`;
     const stream = new ReadableStream({
       async start(controller) {
         try {
+          let fullResponse = "";
           for await (const chunk of resultStream) {
             const chunkText = chunk.text();
             if (chunkText) {
               // SSE format requires "data: <payload>\n\n"
+              fullResponse += chunkText;
               controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ text: chunkText })}\n\n`));
             }
           }
+          await supabase.from("chat_messages").insert({
+            session_id: sessionId,
+            role: "assistant",
+            content: fullResponse,
+          });
           controller.enqueue(new TextEncoder().encode('data: [DONE]\n\n'));
           controller.close();
         } catch (error) {
