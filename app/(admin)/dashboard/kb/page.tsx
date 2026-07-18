@@ -52,6 +52,7 @@ export default function AdminKBPage() {
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [userRole, setUserRole] = useState<string>("customer");
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(
     new Set()
   );
@@ -63,6 +64,17 @@ export default function AdminKBPage() {
   async function fetchData() {
     setLoading(true);
     const supabase = createClient();
+
+    // Fetch user profile and role
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+      if (profile) setUserRole(profile.role);
+    }
 
     // Fetch categories
     const { data: catData } = await supabase
@@ -213,13 +225,15 @@ export default function AdminKBPage() {
               className="w-full h-9 rounded-lg border border-border bg-background pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all"
             />
           </div>
-          <Link
-            href="/dashboard/kb/new"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors shadow-sm shrink-0"
-          >
-            <Plus className="h-4 w-4" />
-            New article
-          </Link>
+          {userRole === "admin" && (
+            <Link
+              href="/dashboard/kb/new"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors shadow-sm shrink-0"
+            >
+              <Plus className="h-4 w-4" />
+              New article
+            </Link>
+          )}
         </div>
 
         {/* Table header (Freshdesk style) */}
@@ -302,13 +316,15 @@ export default function AdminKBPage() {
                     >
                       <Eye className="h-4 w-4" />
                     </Link>
-                    <button
-                      onClick={() => handleDelete(article.id)}
-                      className="p-1.5 rounded text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                      title="Delete"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    {userRole === "admin" && (
+                      <button
+                        onClick={() => handleDelete(article.id)}
+                        className="p-1.5 rounded text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                        title="Delete"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

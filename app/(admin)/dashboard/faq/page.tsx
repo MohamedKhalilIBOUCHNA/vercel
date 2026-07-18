@@ -33,6 +33,7 @@ export default function AdminFAQPage() {
   const [faqs, setFaqs] = useState<FAQ[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [userRole, setUserRole] = useState<string>("customer");
 
   // Modal state
   const [showModal, setShowModal] = useState(false);
@@ -51,6 +52,18 @@ export default function AdminFAQPage() {
   async function fetchFaqs() {
     setLoading(true);
     const supabase = createClient();
+
+    // Fetch user profile and role
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+      if (profile) setUserRole(profile.role);
+    }
+
     const { data, error } = await supabase
       .from("faqs")
       .select("*")
@@ -176,13 +189,15 @@ export default function AdminFAQPage() {
               Manage frequently asked questions and their answers.
             </p>
           </div>
-          <button
-            onClick={openNewModal}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors shadow-sm"
-          >
-            <Plus className="h-4 w-4" />
-            New FAQ Item
-          </button>
+          {userRole === "admin" && (
+            <button
+              onClick={openNewModal}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors shadow-sm"
+            >
+              <Plus className="h-4 w-4" />
+              New FAQ Item
+            </button>
+          )}
         </div>
 
         {/* ── Search + Stats bar ── */}
@@ -265,11 +280,15 @@ export default function AdminFAQPage() {
                   {/* Published status */}
                   <div className="text-center">
                     <button
-                      onClick={() => handleTogglePublish(faq)}
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border transition-colors cursor-pointer ${
+                      onClick={userRole === "admin" ? () => handleTogglePublish(faq) : undefined}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border transition-colors ${
                         faq.published
-                          ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20 hover:bg-emerald-500/20"
-                          : "bg-amber-500/10 text-amber-500 border-amber-500/20 hover:bg-amber-500/20"
+                          ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                          : "bg-amber-500/10 text-amber-500 border-amber-500/20"
+                      } ${
+                        userRole === "admin"
+                          ? "cursor-pointer hover:bg-emerald-500/20"
+                          : "cursor-default opacity-85"
                       }`}
                     >
                       {faq.published ? (
@@ -288,20 +307,24 @@ export default function AdminFAQPage() {
 
                   {/* Action buttons */}
                   <div className="flex items-center justify-end gap-1">
-                    <button
-                      onClick={() => openEditModal(faq)}
-                      className="p-1.5 rounded text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
-                      title="Edit"
-                    >
-                      <Edit className="h-4 w-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(faq.id)}
-                      className="p-1.5 rounded text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                      title="Delete"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    {userRole === "admin" && (
+                      <>
+                        <button
+                          onClick={() => openEditModal(faq)}
+                          className="p-1.5 rounded text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
+                          title="Edit"
+                        >
+                          <Edit className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDelete(faq.id)}
+                          className="p-1.5 rounded text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                          title="Delete"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               ))}

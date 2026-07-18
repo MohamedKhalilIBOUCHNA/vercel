@@ -69,6 +69,7 @@ export default function ArticleDetailPage() {
   const [editTags, setEditTags] = useState("");
   const [editPublished, setEditPublished] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [userRole, setUserRole] = useState<string>("customer");
 
   const editorRef = useRef<HTMLDivElement>(null);
 
@@ -80,6 +81,17 @@ export default function ArticleDetailPage() {
   async function fetchData() {
     setLoading(true);
     const supabase = createClient();
+
+    // Fetch user profile and role
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+      if (profile) setUserRole(profile.role);
+    }
 
     const { data: artData } = await supabase
       .from("kb_articles")
@@ -260,45 +272,47 @@ export default function ArticleDetailPage() {
             Back
           </Link>
           <div className="flex items-center gap-2">
-            {isEditing ? (
-              <>
-                <button
-                  onClick={cancelEdit}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm text-muted-foreground hover:bg-secondary transition-colors"
-                >
-                  <X className="h-3.5 w-3.5" />
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSave}
-                  disabled={saving || !editTitle.trim() || !editContent.trim() || editContent === "<br>"}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-40 transition-colors"
-                >
-                  {saving ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Save className="h-3.5 w-3.5" />
-                  )}
-                  Save
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  onClick={() => setIsEditing(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg border border-border text-sm font-medium text-foreground hover:bg-secondary transition-colors"
-                >
-                  <Edit className="h-3.5 w-3.5" />
-                  Edit
-                </button>
-                <button
-                  onClick={handleDelete}
-                  className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                  title="Delete article"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </>
+            {userRole === "admin" && (
+              isEditing ? (
+                <>
+                  <button
+                    onClick={cancelEdit}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm text-muted-foreground hover:bg-secondary transition-colors"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSave}
+                    disabled={saving || !editTitle.trim() || !editContent.trim() || editContent === "<br>"}
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-40 transition-colors"
+                  >
+                    {saving ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Save className="h-3.5 w-3.5" />
+                    )}
+                    Save
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => setIsEditing(true)}
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg border border-border text-sm font-medium text-foreground hover:bg-secondary transition-colors"
+                  >
+                    <Edit className="h-3.5 w-3.5" />
+                    Edit
+                  </button>
+                  <button
+                    onClick={handleDelete}
+                    className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                    title="Delete article"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </>
+              )
             )}
           </div>
         </div>
@@ -373,11 +387,15 @@ export default function ArticleDetailPage() {
           {/* Published / Draft status badge */}
           <div>
             <button
-              onClick={handleTogglePublish}
-              className={`inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
+              onClick={userRole === "admin" ? handleTogglePublish : undefined}
+              className={`inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold border transition-colors ${
                 article.published
-                  ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20 hover:bg-emerald-500/20"
-                  : "bg-amber-500/10 text-amber-500 border-amber-500/20 hover:bg-amber-500/20"
+                  ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                  : "bg-amber-500/10 text-amber-500 border-amber-500/20"
+              } ${
+                userRole === "admin"
+                  ? "cursor-pointer hover:bg-emerald-500/20"
+                  : "cursor-default opacity-85"
               }`}
             >
               {article.published ? "Published" : "Draft"}
