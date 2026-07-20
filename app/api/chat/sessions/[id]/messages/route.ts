@@ -8,6 +8,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  console.log("=== CHAT ROUTE CALLED ===");
   try {
     console.log("API KEY:", GEMINI_API_KEY);
     console.log("Exists:", !!GEMINI_API_KEY);
@@ -40,8 +41,9 @@ export async function POST(
     const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
 
     // 1. Generate embedding for user's query
-    const embeddingModel = genAI.getGenerativeModel({ model: 'text-embedding-004' });
-    const embedResult = await embeddingModel.embedContent(message);
+    const embeddingModel = genAI.getGenerativeModel({
+      model: "gemini-embedding-001",
+    }); const embedResult = await embeddingModel.embedContent(message);
     const queryEmbedding = embedResult.embedding.values;
 
     // 2. Perform similarity search in Supabase using pgvector
@@ -53,6 +55,9 @@ export async function POST(
     });
     console.log(similarContexts);
     console.log(matchError);
+    if (matchError) {
+      throw matchError;
+    }
     let contextText = "";
     if (similarContexts && similarContexts.length > 0) {
       contextText = "Relevant context from the knowledge base and FAQ:\n\n";
@@ -91,6 +96,8 @@ Never invent pricing or GPU models that are not listed in the context.`;
     });
 
     // 4. Stream response using Server-Sent Events (SSE)
+    console.log("About to call Gemini...");
+    console.log("Gemini stream created.");
     const resultStream = await chat.sendMessageStream([{ text: promptText }]);
     const stream = new ReadableStream({
       async start(controller) {
