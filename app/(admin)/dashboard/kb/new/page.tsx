@@ -157,7 +157,7 @@ export default function NewArticlePage() {
       {/* ════════ Style overlay for contenteditable placeholder ════════ */}
       <style>{`
         .wysiwyg-editor:empty::before {
-          content: attr(placeholder);
+          content: attr(data-placeholder);
           color: #6b7280;
           opacity: 0.4;
           pointer-events: none;
@@ -241,7 +241,7 @@ export default function NewArticlePage() {
               ref={editorRef}
               contentEditable={true}
               onInput={handleEditorChange}
-              placeholder="Type your article content here..."
+              data-placeholder="Type your article content here..."
               className="wysiwyg-editor w-full min-h-[400px] rounded-b-lg border border-border bg-background px-5 py-4 text-sm text-foreground leading-relaxed focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/50 transition-all overflow-y-auto prose dark:prose-invert max-w-none"
             />
           </div>

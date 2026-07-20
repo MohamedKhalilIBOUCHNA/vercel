@@ -108,8 +108,8 @@ export default function AdminStatsPage() {
     // 4. Compute KB views by Category
     const viewsByCat: Record<string, number> = {};
     if (articles) {
-      articles.forEach((a) => {
-        const catName = a.category?.name || "Uncategorized";
+      articles.forEach((a: any) => {
+        const catName = (Array.isArray(a.category) ? a.category[0]?.name : a.category?.name) || "Uncategorized";
         viewsByCat[catName] = (viewsByCat[catName] || 0) + a.view_count;
       });
     }

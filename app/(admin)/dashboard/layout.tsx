@@ -114,11 +114,12 @@ export default function AdminDashboardLayout({
           .limit(2);
 
         if (escalated) {
-          escalated.forEach((session, i) => {
+          escalated.forEach((s: any, i) => {
+            const userName = Array.isArray(s.user) ? s.user[0]?.full_name : s.user?.full_name;
             notificationList.push({
               id: `e-${i}`,
               title: "AI Chat Escalated",
-              desc: `Chat from ${session.user?.full_name || "Visitor"} requires agent attention.`,
+              desc: `Chat from ${userName || "Visitor"} requires agent attention.`,
               time: "Urgent",
               read: false,
               type: "escalation",

@@ -285,8 +285,13 @@ export default function TicketDetailPage() {
       .order("created_at", { ascending: false })
       .limit(10);
 
-    if (recentData) setRecentTickets(recentData as SidebarTicket[]);
-
+    if (recentData) {
+      const formatted = recentData.map((t: any) => ({
+        ...t,
+        creator: Array.isArray(t.creator) ? t.creator[0] : t.creator
+      }));
+      setRecentTickets(formatted as SidebarTicket[]);
+    }
     setLoading(false);
   }
 
