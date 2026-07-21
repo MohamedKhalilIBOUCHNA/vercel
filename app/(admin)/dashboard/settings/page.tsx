@@ -15,8 +15,10 @@ import {
   Code,
   User,
   ShieldAlert,
+  Check,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useLanguage } from "@/lib/useLanguage";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -44,6 +46,7 @@ interface Profile {
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export default function AdminSettingsPage() {
+  const { language, setLanguage, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<"branding" | "logic" | "emails" | "security">("branding");
   const [profile, setProfile] = useState<Profile | null>(null);
   const [allProfiles, setAllProfiles] = useState<Profile[]>([]);
@@ -167,11 +170,10 @@ export default function AdminSettingsPage() {
           <button
             type="button"
             onClick={() => setActiveTab("branding")}
-            className={`w-full flex items-center gap-2.5 px-4 py-2.5 rounded-lg text-sm font-medium transition-all text-left ${
-              activeTab === "branding"
+            className={`w-full flex items-center gap-2.5 px-4 py-2.5 rounded-lg text-sm font-medium transition-all text-left ${activeTab === "branding"
                 ? "bg-primary/10 text-primary ring-1 ring-primary/20"
                 : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-            }`}
+              }`}
           >
             <Globe className="h-4 w-4" />
             General Branding
@@ -179,11 +181,10 @@ export default function AdminSettingsPage() {
           <button
             type="button"
             onClick={() => setActiveTab("logic")}
-            className={`w-full flex items-center gap-2.5 px-4 py-2.5 rounded-lg text-sm font-medium transition-all text-left ${
-              activeTab === "logic"
+            className={`w-full flex items-center gap-2.5 px-4 py-2.5 rounded-lg text-sm font-medium transition-all text-left ${activeTab === "logic"
                 ? "bg-primary/10 text-primary ring-1 ring-primary/20"
                 : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-            }`}
+              }`}
           >
             <Sliders className="h-4 w-4" />
             Support Logic
@@ -191,11 +192,10 @@ export default function AdminSettingsPage() {
           <button
             type="button"
             onClick={() => setActiveTab("emails")}
-            className={`w-full flex items-center gap-2.5 px-4 py-2.5 rounded-lg text-sm font-medium transition-all text-left ${
-              activeTab === "emails"
+            className={`w-full flex items-center gap-2.5 px-4 py-2.5 rounded-lg text-sm font-medium transition-all text-left ${activeTab === "emails"
                 ? "bg-primary/10 text-primary ring-1 ring-primary/20"
                 : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-            }`}
+              }`}
           >
             <Bell className="h-4 w-4" />
             Email Templates
@@ -203,11 +203,10 @@ export default function AdminSettingsPage() {
           <button
             type="button"
             onClick={() => setActiveTab("security")}
-            className={`w-full flex items-center gap-2.5 px-4 py-2.5 rounded-lg text-sm font-medium transition-all text-left ${
-              activeTab === "security"
+            className={`w-full flex items-center gap-2.5 px-4 py-2.5 rounded-lg text-sm font-medium transition-all text-left ${activeTab === "security"
                 ? "bg-primary/10 text-primary ring-1 ring-primary/20"
                 : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-            }`}
+              }`}
           >
             <Shield className="h-4 w-4" />
             Security & Roles
@@ -226,6 +225,51 @@ export default function AdminSettingsPage() {
                 </h3>
 
                 <div className="space-y-4">
+                  {/* ✅ SECTION LANGUE AJOUTÉE ICI */}
+                  <div className="rounded-lg border border-border/60 bg-secondary/10 p-4 space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Globe className="h-4 w-4 text-primary" />
+                      <span className="text-sm font-semibold text-foreground">
+                        Interface Language
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Choose your preferred language for the dashboard.
+                    </p>
+                    <div className="flex gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setLanguage("fr")}
+                        className={`flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-all ${language === "fr"
+                            ? "border-primary bg-primary/10 text-primary"
+                            : "border-border bg-card text-muted-foreground hover:bg-secondary"
+                          }`}
+                      >
+                        <span className="text-lg">🇫🇷</span>
+                        Français
+                        {language === "fr" && <Check className="h-4 w-4" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLanguage("en")}
+                        className={`flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-all ${language === "en"
+                            ? "border-primary bg-primary/10 text-primary"
+                            : "border-border bg-card text-muted-foreground hover:bg-secondary"
+                          }`}
+                      >
+                        <span className="text-lg">🇬🇧</span>
+                        English
+                        {language === "en" && <Check className="h-4 w-4" />}
+                      </button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Current language:{" "}
+                      <span className="font-medium text-foreground">
+                        {language === "en" ? "English" : "Français"}
+                      </span>
+                    </p>
+                  </div>
+
                   <div>
                     <label className="text-sm font-medium text-foreground mb-1.5 block">
                       Helpdesk Portal Title

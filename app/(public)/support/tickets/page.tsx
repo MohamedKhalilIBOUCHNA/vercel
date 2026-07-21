@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   ChevronRight,
   Ticket,
@@ -12,7 +12,10 @@ import {
   ArrowLeft,
   Send,
   Paperclip,
+  Loader2,
 } from "lucide-react";
+import { useLanguage } from "@/lib/useLanguage";
+import { useTranslatedContent } from "@/hooks/useTranslatedContent";
 
 type TicketStatus = "open" | "in_progress" | "waiting_on_customer" | "resolved" | "closed";
 
@@ -107,16 +110,177 @@ const sampleTickets = [
   },
 ];
 
+// Composant pour afficher un ticket traduit
+function TicketItem({ ticket, onClick }: { ticket: typeof sampleTickets[0]; onClick: () => void }) {
+  const { language } = useLanguage();
+  const sc = statusConfig[ticket.status];
+  const pc = priorityConfig[ticket.priority];
+  const messageCount = ticket.messages.length;
+
+  // Traductions dynamiques
+  const { translatedText: translatedSubject, isTranslating: translatingSubject } = useTranslatedContent(ticket.subject);
+  const { translatedText: translatedCategory, isTranslating: translatingCategory } = useTranslatedContent(ticket.category);
+  const { translatedText: translatedStatus, isTranslating: translatingStatus } = useTranslatedContent(sc.label);
+  const { translatedText: translatedPriority, isTranslating: translatingPriority } = useTranslatedContent(pc.label);
+  const { translatedText: translatedMessages, isTranslating: translatingMessages } = useTranslatedContent(messageCount > 1 ? "messages" : "message");
+  const { translatedText: translatedUpdated, isTranslating: translatingUpdated } = useTranslatedContent("Updated");
+
+  const displaySubject = language === "fr" ? translatedSubject : ticket.subject;
+  const displayCategory = language === "fr" ? translatedCategory : ticket.category;
+  const displayStatus = language === "fr" ? translatedStatus : sc.label;
+  const displayPriority = language === "fr" ? translatedPriority : pc.label;
+  const displayMessages = language === "fr" ? translatedMessages : (messageCount > 1 ? "messages" : "message");
+  const displayUpdated = language === "fr" ? translatedUpdated : "Updated";
+
+  return (
+    <button
+      onClick={onClick}
+      className="w-full text-left group rounded-xl border border-border bg-card p-5 transition-all hover:border-primary/20 hover:shadow-lg hover:shadow-primary/5 hover:-translate-y-px"
+    >
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2 mb-1.5">
+            <span className="font-mono text-xs text-muted-foreground">
+              {ticket.ticketNumber}
+            </span>
+            <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${sc.bg} ${sc.color}`}>
+              {translatingStatus && language === "fr" ? "..." : displayStatus}
+            </span>
+            <span className={`text-[10px] font-medium ${pc.color}`}>
+              ● {translatingPriority && language === "fr" ? "..." : displayPriority}
+            </span>
+          </div>
+          <h3 className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">
+            {translatingSubject && language === "fr" ? "Traduction..." : displaySubject}
+          </h3>
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+            <span>{translatingCategory && language === "fr" ? "..." : displayCategory}</span>
+            <span className="flex items-center gap-1">
+              <MessageSquare className="h-3 w-3" />
+              {messageCount} {translatingMessages && language === "fr" ? "..." : displayMessages}
+            </span>
+            <span className="flex items-center gap-1">
+              <Clock className="h-3 w-3" />
+              {translatingUpdated && language === "fr" ? "..." : displayUpdated} {new Date(ticket.updatedAt).toLocaleDateString()}
+            </span>
+          </div>
+        </div>
+        <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground/40 group-hover:text-primary transition-colors mt-1" />
+      </div>
+    </button>
+  );
+}
+
+// Composant pour afficher les messages d'un ticket
+function TicketMessage({ message, isAgent }: { message: typeof sampleTickets[0]['messages'][0]; isAgent: boolean }) {
+  const { language } = useLanguage();
+  const { translatedText: translatedMessage, isTranslating: translatingMessage } = useTranslatedContent(message.message);
+  const { translatedText: translatedSender, isTranslating: translatingSender } = useTranslatedContent(isAgent ? "Support Agent" : "You");
+
+  const displayMessage = language === "fr" ? translatedMessage : message.message;
+  const displaySender = language === "fr" ? translatedSender : (isAgent ? "Support Agent" : "You");
+
+  return (
+    <div
+      className={`rounded-xl border p-4 ${isAgent
+        ? "border-primary/20 bg-primary/5 ml-4 sm:ml-8"
+        : "border-border bg-card mr-4 sm:mr-8"
+        }`}
+    >
+      <div className="flex items-center gap-2 mb-2">
+        <div
+          className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold ${isAgent
+            ? "bg-primary/20 text-primary"
+            : "bg-secondary text-muted-foreground"
+            }`}
+        >
+          {isAgent ? "A" : "Y"}
+        </div>
+        <span className="text-sm font-medium text-foreground">
+          {translatingSender && language === "fr" ? "..." : displaySender}
+        </span>
+        <span className="text-xs text-muted-foreground">
+          {new Date(message.createdAt).toLocaleString()}
+        </span>
+      </div>
+      <p className="text-sm text-muted-foreground leading-relaxed pl-9">
+        {translatingMessage && language === "fr" ? "Traduction..." : displayMessage}
+      </p>
+    </div>
+  );
+}
+
 export default function TicketsPage() {
+  const { t, language } = useLanguage();
   const [selectedTicket, setSelectedTicket] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [replyText, setReplyText] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  // Traductions UI
+  const { translatedText: translatedBackToTickets, isTranslating: translatingBackToTickets } = useTranslatedContent("Back to tickets");
+  const { translatedText: translatedPriority, isTranslating: translatingPriority } = useTranslatedContent("priority");
+  const { translatedText: translatedCreated, isTranslating: translatingCreated } = useTranslatedContent("Created");
+  const { translatedText: translatedTypeReply, isTranslating: translatingTypeReply } = useTranslatedContent("Type your reply...");
+  const { translatedText: translatedAttachFile, isTranslating: translatingAttachFile } = useTranslatedContent("Attach file");
+  const { translatedText: translatedSendReply, isTranslating: translatingSendReply } = useTranslatedContent("Send Reply");
+  const { translatedText: translatedSupport, isTranslating: translatingSupport } = useTranslatedContent("Support");
+  const { translatedText: translatedMyTickets, isTranslating: translatingMyTickets } = useTranslatedContent("My Tickets");
+  const { translatedText: translatedTrackManage, isTranslating: translatingTrackManage } = useTranslatedContent("Track and manage your support requests.");
+  const { translatedText: translatedNewTicket, isTranslating: translatingNewTicket } = useTranslatedContent("New Ticket");
+  const { translatedText: translatedAll, isTranslating: translatingAll } = useTranslatedContent("All");
+  const { translatedText: translatedNoTicketsFound, isTranslating: translatingNoTicketsFound } = useTranslatedContent("No tickets found");
+  const { translatedText: translatedNoTicketsMatch, isTranslating: translatingNoTicketsMatch } = useTranslatedContent("No tickets match the selected filter.");
+  const { translatedText: translatedNoTicketsSubmitted, isTranslating: translatingNoTicketsSubmitted } = useTranslatedContent("You haven't submitted any tickets yet.");
+  const { translatedText: translatedSubmitFirst, isTranslating: translatingSubmitFirst } = useTranslatedContent("Submit your first ticket");
+
+  // Traductions des statuts pour les filtres
+  const { translatedText: translatedOpen, isTranslating: translatingOpen } = useTranslatedContent("Open");
+  const { translatedText: translatedInProgress, isTranslating: translatingInProgress } = useTranslatedContent("In Progress");
+  const { translatedText: translatedWaitingOnYou, isTranslating: translatingWaitingOnYou } = useTranslatedContent("Waiting on you");
+  const { translatedText: translatedResolved, isTranslating: translatingResolved } = useTranslatedContent("Resolved");
+  const { translatedText: translatedClosed, isTranslating: translatingClosed } = useTranslatedContent("Closed");
+
+  useEffect(() => {
+    // Simuler le chargement
+    setTimeout(() => setLoading(false), 500);
+  }, []);
 
   const filteredTickets = sampleTickets.filter(
     (t) => statusFilter === "all" || t.status === statusFilter
   );
 
   const activeTicket = sampleTickets.find((t) => t.id === selectedTicket);
+
+  // Helper pour afficher le texte traduit
+  const displayText = (translated: string, original: string, isTranslating: boolean): string => {
+    if (language === "fr") {
+      if (isTranslating) return "Traduction...";
+      return translated || original;
+    }
+    return original;
+  };
+
+  // Helper pour les statuts traduits
+  const getTranslatedStatus = (status: TicketStatus): string => {
+    const map: Record<TicketStatus, string> = {
+      open: translatedOpen,
+      in_progress: translatedInProgress,
+      waiting_on_customer: translatedWaitingOnYou,
+      resolved: translatedResolved,
+      closed: translatedClosed,
+    };
+    return displayText(map[status], statusConfig[status].label, false);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center h-[60vh] gap-3">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <span className="text-sm text-muted-foreground">{t("loading")}</span>
+      </div>
+    );
+  }
 
   // Ticket detail view
   if (activeTicket) {
@@ -131,7 +295,7 @@ export default function TicketsPage() {
           className="flex items-center gap-1.5 text-sm font-medium text-primary hover:text-primary/80 transition-colors mb-6"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to tickets
+          {displayText(translatedBackToTickets, "Back to tickets", translatingBackToTickets)}
         </button>
 
         {/* Ticket header */}
@@ -143,19 +307,22 @@ export default function TicketsPage() {
                   {activeTicket.ticketNumber}
                 </span>
                 <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${sc.bg} ${sc.color}`}>
-                  {sc.label}
+                  {getTranslatedStatus(activeTicket.status)}
                 </span>
                 <span className={`text-xs font-medium ${pc.color}`}>
-                  {pc.label} priority
+                  {displayText(translatedPriority, "priority", translatingPriority)}
                 </span>
               </div>
               <h1 className="text-xl font-bold text-foreground">
                 {activeTicket.subject}
               </h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                {activeTicket.category} · Created{" "}
+                {activeTicket.category} · {displayText(translatedCreated, "Created", translatingCreated)}{" "}
                 {new Date(activeTicket.createdAt).toLocaleDateString()}
               </p>
+              {language === "fr" && (
+                <span className="text-xs text-muted-foreground">🇫🇷 Traduction automatique</span>
+              )}
             </div>
           </div>
         </div>
@@ -163,33 +330,7 @@ export default function TicketsPage() {
         {/* Messages thread */}
         <div className="space-y-4 mb-6">
           {activeTicket.messages.map((msg) => (
-            <div
-              key={msg.id}
-              className={`rounded-xl border p-4 ${msg.senderType === "agent"
-                ? "border-primary/20 bg-primary/5 ml-4 sm:ml-8"
-                : "border-border bg-card mr-4 sm:mr-8"
-                }`}
-            >
-              <div className="flex items-center gap-2 mb-2">
-                <div
-                  className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold ${msg.senderType === "agent"
-                    ? "bg-primary/20 text-primary"
-                    : "bg-secondary text-muted-foreground"
-                    }`}
-                >
-                  {msg.senderType === "agent" ? "A" : "Y"}
-                </div>
-                <span className="text-sm font-medium text-foreground">
-                  {msg.senderType === "agent" ? "Support Agent" : "You"}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {new Date(msg.createdAt).toLocaleString()}
-                </span>
-              </div>
-              <p className="text-sm text-muted-foreground leading-relaxed pl-9">
-                {msg.message}
-              </p>
-            </div>
+            <TicketMessage key={msg.id} message={msg} isAgent={msg.senderType === "agent"} />
           ))}
         </div>
 
@@ -199,18 +340,18 @@ export default function TicketsPage() {
             <textarea
               value={replyText}
               onChange={(e) => setReplyText(e.target.value)}
-              placeholder="Type your reply..."
+              placeholder={displayText(translatedTypeReply, "Type your reply...", translatingTypeReply)}
               rows={3}
               className="w-full rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary/50 transition-all resize-y mb-3"
             />
             <div className="flex items-center justify-between">
               <button className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
                 <Paperclip className="h-4 w-4" />
-                Attach file
+                {displayText(translatedAttachFile, "Attach file", translatingAttachFile)}
               </button>
               <button className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 disabled:opacity-50">
                 <Send className="h-4 w-4" />
-                Send Reply
+                {displayText(translatedSendReply, "Send Reply", translatingSendReply)}
               </button>
             </div>
           </div>
@@ -224,47 +365,59 @@ export default function TicketsPage() {
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       {/* Breadcrumb */}
       <nav className="flex items-center gap-1.5 text-sm text-muted-foreground mb-6">
-        <Link href="/support" className="hover:text-foreground transition-colors">Support</Link>
+        <Link href="/support" className="hover:text-foreground transition-colors">
+          {displayText(translatedSupport, "Support", translatingSupport)}
+        </Link>
         <ChevronRight className="h-3.5 w-3.5" />
-        <span className="text-foreground font-medium">My Tickets</span>
+        <span className="text-foreground font-medium">
+          {displayText(translatedMyTickets, "My Tickets", translatingMyTickets)}
+        </span>
       </nav>
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">My Tickets</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">
+            {displayText(translatedMyTickets, "My Tickets", translatingMyTickets)}
+          </h1>
           <p className="mt-1 text-muted-foreground">
-            Track and manage your support requests.
+            {displayText(translatedTrackManage, "Track and manage your support requests.", translatingTrackManage)}
           </p>
+          {language === "fr" && (
+            <span className="text-xs text-muted-foreground">🇫🇷 Traduction automatique</span>
+          )}
         </div>
         <Link
           href="/support/tickets/new"
           className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/25 self-start"
         >
           <Plus className="h-4 w-4" />
-          New Ticket
+          {displayText(translatedNewTicket, "New Ticket", translatingNewTicket)}
         </Link>
       </div>
 
       {/* Filters */}
       <div className="flex items-center gap-2 mb-6 overflow-x-auto pb-2">
         <Filter className="h-4 w-4 shrink-0 text-muted-foreground" />
-        {["all", "open", "in_progress", "waiting_on_customer", "resolved", "closed"].map(
-          (status) => (
-            <button
-              key={status}
-              onClick={() => setStatusFilter(status)}
-              className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-all ${statusFilter === status
-                ? "bg-primary text-primary-foreground"
-                : "bg-secondary text-muted-foreground hover:text-foreground"
-                }`}
-            >
-              {status === "all"
-                ? "All"
-                : statusConfig[status as TicketStatus]?.label || status}
-            </button>
-          )
-        )}
+        {[
+          { key: "all", label: displayText(translatedAll, "All", translatingAll) },
+          { key: "open", label: getTranslatedStatus("open") },
+          { key: "in_progress", label: getTranslatedStatus("in_progress") },
+          { key: "waiting_on_customer", label: getTranslatedStatus("waiting_on_customer") },
+          { key: "resolved", label: getTranslatedStatus("resolved") },
+          { key: "closed", label: getTranslatedStatus("closed") },
+        ].map(({ key, label }) => (
+          <button
+            key={key}
+            onClick={() => setStatusFilter(key)}
+            className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-all ${statusFilter === key
+              ? "bg-primary text-primary-foreground"
+              : "bg-secondary text-muted-foreground hover:text-foreground"
+              }`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {/* Tickets List */}
@@ -272,65 +425,30 @@ export default function TicketsPage() {
         <div className="rounded-xl border border-border bg-card p-12 text-center">
           <Ticket className="h-12 w-12 text-muted-foreground/20 mx-auto mb-4" />
           <h3 className="text-lg font-semibold text-foreground mb-2">
-            No tickets found
+            {displayText(translatedNoTicketsFound, "No tickets found", translatingNoTicketsFound)}
           </h3>
           <p className="text-sm text-muted-foreground mb-4">
             {statusFilter !== "all"
-              ? "No tickets match the selected filter."
-              : "You haven't submitted any tickets yet."}
+              ? displayText(translatedNoTicketsMatch, "No tickets match the selected filter.", translatingNoTicketsMatch)
+              : displayText(translatedNoTicketsSubmitted, "You haven't submitted any tickets yet.", translatingNoTicketsSubmitted)}
           </p>
           <Link
             href="/support/tickets/new"
             className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:text-primary/80"
           >
             <Plus className="h-4 w-4" />
-            Submit your first ticket
+            {displayText(translatedSubmitFirst, "Submit your first ticket", translatingSubmitFirst)}
           </Link>
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredTickets.map((ticket) => {
-            const sc = statusConfig[ticket.status];
-            const pc = priorityConfig[ticket.priority];
-            return (
-              <button
-                key={ticket.id}
-                onClick={() => setSelectedTicket(ticket.id)}
-                className="w-full text-left group rounded-xl border border-border bg-card p-5 transition-all hover:border-primary/20 hover:shadow-lg hover:shadow-primary/5 hover:-translate-y-px"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {ticket.ticketNumber}
-                      </span>
-                      <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${sc.bg} ${sc.color}`}>
-                        {sc.label}
-                      </span>
-                      <span className={`text-[10px] font-medium ${pc.color}`}>
-                        ● {pc.label}
-                      </span>
-                    </div>
-                    <h3 className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">
-                      {ticket.subject}
-                    </h3>
-                    <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                      <span>{ticket.category}</span>
-                      <span className="flex items-center gap-1">
-                        <MessageSquare className="h-3 w-3" />
-                        {ticket.messages.length} message{ticket.messages.length !== 1 ? "s" : ""}
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Clock className="h-3 w-3" />
-                        Updated {new Date(ticket.updatedAt).toLocaleDateString()}
-                      </span>
-                    </div>
-                  </div>
-                  <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground/40 group-hover:text-primary transition-colors mt-1" />
-                </div>
-              </button>
-            );
-          })}
+          {filteredTickets.map((ticket) => (
+            <TicketItem
+              key={ticket.id}
+              ticket={ticket}
+              onClick={() => setSelectedTicket(ticket.id)}
+            />
+          ))}
         </div>
       )}
     </div>

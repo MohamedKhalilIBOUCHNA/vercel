@@ -682,3 +682,244 @@ INSERT INTO public.faqs (question, answer, category, sort_order, published) VALU
 ('Are the servers hosted in Morocco?', 'Yes! All MyDGX GPU cloud instances are hosted in sovereign data centers located in Rabat, Morocco. This guarantees low latency for local clients and compliance with national data residency regulations.', 'Getting Started', 4, true),
 ('Do you provide support for setting up CUDA drivers?', 'All our instances come pre-installed with the correct NVIDIA drivers, CUDA 11.8/12.1/12.2, and Docker toolkit. You do not need to compile drivers yourself. We recommend using NGC containers to manage dependencies.', 'GPU & Infrastructure', 5, true);
 >>>>>>> 0344d73
+INSERT INTO public.kb_articles (id, category_id, title, slug, content, tags, published, view_count, helpful_count, not_helpful_count) VALUES
+('a0000000-0000-0000-0000-000000000014', 'c0000000-0000-0000-0000-000000000002',
+'Présentation du NVIDIA DGX Spark : le supercalculateur IA de bureau',
+'dgx-spark-presentation',
+'# Présentation du NVIDIA DGX Spark
+
+Le NVIDIA DGX Spark est un supercalculateur IA personnel au format compact (15 x 15 x 5 cm environ), conçu pour amener la puissance des data centers directement sur le bureau des développeurs, chercheurs et data scientists.
+
+## Caractéristiques techniques
+
+| Caractéristique | Détail |
+|-----------------|--------|
+| **Puce** | NVIDIA GB10 Grace Blackwell Superchip |
+| **CPU** | 20 cœurs Arm (10 Cortex-X925 + 10 Cortex-A725) |
+| **GPU** | Architecture Blackwell, Tensor Cores 5e génération, RT Cores 4e génération |
+| **Performance IA** | Jusqu''à 1 PFLOPS (FP4, avec sparsité) |
+| **Mémoire unifiée** | 128 GB LPDDR5x (partagée CPU/GPU via NVLink-C2C) |
+| **Stockage** | 4 TB NVMe M.2 auto-chiffré |
+| **Réseau** | ConnectX-7 200 Gb/s, 10 GbE, Wi-Fi 7, Bluetooth 5.3 |
+| **OS** | NVIDIA DGX OS (base Ubuntu 24.04) |
+
+## Utilisations principales
+
+- **Prototypage et fine-tuning local** de modèles jusqu''à 70 milliards de paramètres
+- **Inférence** de modèles jusqu''à 200 milliards de paramètres (405B en configuration double DGX Spark)
+- **Développement d''agents IA autonomes** en local, sans dépendance au cloud
+- **Enseignement et recherche** : plateforme pédagogique pour les universités
+
+## DGX Spark vs DGX A100
+
+| Critère | DGX Spark | DGX A100 |
+|---------|-----------|----------|
+| Format | Bureau (compact) | Rack data center |
+| Mémoire | 128 GB unifiée | 640 GB (80 GB x 8 GPU) |
+| Performance | 1 PFLOPS (FP4) | Plusieurs PFLOPS (multi-GPU) |
+| Usage cible | Prototypage individuel, développement local | Entraînement à grande échelle, production |
+| Connexion multi-systèmes | Oui, via QSFP (2 unités) | Oui, via NVLink/InfiniBand |
+
+Le DGX Spark n''est pas destiné à remplacer le DGX A100 pour l''entraînement de modèles massifs, mais à offrir un environnement de développement local cohérent avec l''écosystème DGX, permettant de migrer facilement les charges de travail vers le cloud ou le data center une fois validées.',
+ARRAY['dgx', 'spark', 'nvidia', 'gpu', 'architecture', 'performance', 'grace-blackwell'],
+true, 0, 0, 0);
+
+INSERT INTO public.kb_articles (id, category_id, title, slug, content, tags, published, view_count, helpful_count, not_helpful_count) VALUES
+('a0000000-0000-0000-0000-000000000015', 'c0000000-0000-0000-0000-000000000002',
+'DGX A100 ou DGX Spark : quel système choisir selon votre besoin ?',
+'dgx-a100-vs-spark-choix',
+'# DGX A100 ou DGX Spark : lequel choisir ?
+
+Ce guide compare les deux plateformes NVIDIA DGX afin d''aider à choisir la solution la plus adaptée selon le cas d''usage.
+
+## Résumé rapide
+
+| Besoin | Recommandation |
+|--------|-----------------|
+| Entraînement de LLM à grande échelle | DGX A100 |
+| Fine-tuning de gros modèles en production | DGX A100 |
+| Prototypage individuel / développement local | DGX Spark |
+| Budget limité, usage ponctuel | DGX Spark |
+| Charge de travail multi-utilisateurs | DGX A100 |
+| Mobilité / usage sur site client | DGX Spark |
+
+## Cas d''usage détaillés
+
+### Choisir le DGX A100 si :
+- Vous entraînez des modèles de plusieurs dizaines de milliards de paramètres depuis zéro
+- Vous avez besoin de calcul haute performance (HPC) mutualisé entre plusieurs équipes
+- Vos charges de travail nécessitent plus de 128 GB de mémoire GPU
+- Vous exploitez déjà une infrastructure de calcul partagée (cluster, cloud privé)
+
+### Choisir le DGX Spark si :
+- Vous développez et testez des prototypes avant de passer à l''échelle
+- Vous travaillez avec des modèles jusqu''à 70B (fine-tuning) ou 200B (inférence)
+- Vous souhaitez un poste de travail IA dédié, sans réservation de ressources partagées
+- Vous privilégiez la portabilité et l''autonomie (formation, recherche universitaire, développement d''agents)
+
+## Complémentarité
+
+Les deux systèmes partagent le même écosystème logiciel NVIDIA (CUDA, NVIDIA AI stack), ce qui permet un passage fluide du prototypage sur DGX Spark vers l''entraînement à grande échelle sur DGX A100 ou DGX Cloud, sans réécriture du code.',
+ARRAY['dgx', 'a100', 'spark', 'nvidia', 'comparatif', 'choix'],
+true, 0, 0, 0);
+INSERT INTO public.kb_articles (id, category_id, title, slug, content, tags, published, view_count, helpful_count, not_helpful_count) VALUES
+('a0000000-0000-0000-0000-000000000016', 'c0000000-0000-0000-0000-000000000002',
+'Cas d''usage du NVIDIA DGX A100 : quand l''utiliser ?',
+'dgx-a100-cas-usage',
+'# Cas d''usage du NVIDIA DGX A100
+
+Le DGX A100 est conçu pour les charges de travail IA les plus intensives. Voici les scénarios où il apporte le plus de valeur, et ceux où d''autres solutions peuvent être plus adaptées.
+
+## Quand choisir le DGX A100
+
+### Entraînement de modèles de grande taille
+Grâce à ses 640 GB de mémoire HBM2e répartie sur 8 GPU et son interconnexion NVLink à 600 GB/s, le DGX A100 permet d''entraîner des modèles de plusieurs dizaines de milliards de paramètres sans être limité par la mémoire d''un seul GPU.
+
+### Fine-tuning de LLM en production
+Les modèles comme LLaMA, GPT ou BERT peuvent être affinés efficacement grâce au parallélisme multi-GPU natif, réduisant significativement les temps d''entraînement par rapport à des GPU isolés (RTX A6000, L40S).
+
+### Calcul haute performance (HPC)
+Simulations scientifiques, modélisation climatique, recherche pharmaceutique : le DGX A100 sert de nœud de calcul pour les charges HPC nécessitant à la fois précision FP64 et accélération Tensor Core.
+
+### Inférence à grande échelle
+Pour des services en production avec un fort volume de requêtes simultanées, le DGX A100 permet de servir plusieurs modèles ou plusieurs instances en parallèle grâce à la mémoire et à la bande passante disponibles.
+
+## Quand privilégier une autre solution
+
+| Besoin | Alternative recommandée |
+|--------|--------------------------|
+| Prototypage rapide, budget limité | RTX A6000 ou L40S |
+| Développement local individuel | DGX Spark |
+| Inférence légère, un seul modèle petit format | L40S |
+| Test ponctuel de courte durée | GPU à la demande (RTX A6000) |
+
+## Bonnes pratiques
+
+- Réserver le DGX A100 pour les phases d''entraînement intensif plutôt que pour l''exploration initiale
+- Utiliser le multi-instance GPU (MIG) pour partager les ressources entre plusieurs projets si l''entraînement ne nécessite pas les 8 GPU simultanément
+- Anticiper les coûts : à 45 MAD/h, privilégier des jobs bien scriptés et automatisés pour limiter le temps d''inactivité',
+ARRAY['dgx', 'a100', 'nvidia', 'cas-usage', 'llm', 'hpc'],
+true, 0, 0, 0);
+
+INSERT INTO public.kb_articles (id, category_id, title, slug, content, tags, published, view_count, helpful_count, not_helpful_count) VALUES
+('a0000000-0000-0000-0000-000000000017', 'c0000000-0000-0000-0000-000000000002',
+'Guide de démarrage rapide sur DGX A100',
+'dgx-a100-guide-demarrage',
+'# Guide de démarrage rapide sur DGX A100
+
+Ce guide présente les étapes essentielles pour démarrer une instance DGX A100 et lancer vos premiers travaux d''entraînement ou d''inférence.
+
+## Prérequis
+
+- Un compte actif avec accès aux ressources DGX A100
+- Vos données et scripts d''entraînement prêts (idéalement conteneurisés)
+- Une clé SSH configurée pour l''accès à l''instance
+
+## Étapes de démarrage
+
+1. **Provisionner l''instance** : sélectionner la configuration DGX A100 (nombre de GPU nécessaires : 1 à 8) depuis le tableau de bord
+2. **Se connecter** : accès via SSH ou interface Jupyter selon la configuration choisie
+3. **Vérifier l''environnement** : contrôler la disponibilité des GPU avec la commande `nvidia-smi`
+4. **Déployer le conteneur** : utiliser les images NVIDIA NGC préconfigurées (PyTorch, TensorFlow, RAPIDS) pour éviter les problèmes de dépendances
+5. **Lancer le job** : démarrer l''entraînement ou l''inférence, idéalement via un gestionnaire de jobs pour suivre la progression
+6. **Surveiller l''usage** : suivre la consommation GPU, mémoire et le coût horaire en temps réel
+
+## Optimisations recommandées
+
+- Utiliser l''entraînement en précision mixte (FP16/TF32) pour tirer parti des Tensor Cores
+- Activer NVLink pour le parallélisme multi-GPU plutôt que PCIe seul
+- Sauvegarder régulièrement les checkpoints sur le stockage NVMe local pour limiter les pertes en cas d''interruption
+- Arrêter l''instance dès la fin du job pour éviter une facturation inutile
+
+## Dépannage courant
+
+| Problème | Cause probable | Solution |
+|----------|-----------------|----------|
+| GPU non détecté | Pilotes non chargés | Vérifier `nvidia-smi`, redémarrer l''instance si besoin |
+| Out of memory (OOM) | Batch size trop élevé | Réduire le batch size ou activer le gradient checkpointing |
+| Lenteur multi-GPU | NVLink non utilisé | Vérifier la configuration du parallélisme (DDP, NCCL) |
+| Connexion SSH refusée | Clé non enregistrée | Ajouter la clé publique dans les paramètres du compte |',
+ARRAY['dgx', 'a100', 'nvidia', 'guide', 'demarrage', 'configuration'],
+true, 0, 0, 0);
+INSERT INTO public.kb_articles (id, category_id, title, slug, content, tags, published, view_count, helpful_count, not_helpful_count) VALUES
+('a0000000-0000-0000-0000-000000000018', 'c0000000-0000-0000-0000-000000000002',
+'Cas d''usage du NVIDIA DGX Spark : quand l''utiliser ?',
+'dgx-spark-cas-usage',
+'# Cas d''usage du NVIDIA DGX Spark
+
+Le DGX Spark cible un usage individuel ou en petite équipe, avec un fort accent sur le prototypage local et l''autonomie vis-à-vis du cloud. Voici les scénarios où il est le plus pertinent.
+
+## Quand choisir le DGX Spark
+
+### Prototypage et développement local
+Avec 128 GB de mémoire unifiée et l''écosystème NVIDIA AI préinstallé, le DGX Spark permet de développer, tester et itérer sur des modèles sans dépendre d''une réservation de ressources partagées.
+
+### Fine-tuning de modèles jusqu''à 70B paramètres
+Le GB10 Grace Blackwell Superchip permet d''affiner localement des modèles de taille moyenne à grande, avant un passage à l''échelle sur DGX A100 ou DGX Cloud si nécessaire.
+
+### Inférence de modèles jusqu''à 200B paramètres
+Grâce aux Tensor Cores 5e génération et au support FP4, le DGX Spark peut exécuter en local des modèles de raisonnement de grande taille (jusqu''à 405B en configuration double DGX Spark reliée par QSFP).
+
+### Développement d''agents IA autonomes
+La combinaison mémoire élevée + compute local est particulièrement adaptée au développement et test d''agents IA qui doivent tourner sans latence réseau ni dépendance cloud.
+
+### Enseignement et recherche
+Format compact et autonome, idéal pour équiper un laboratoire universitaire ou une salle de cours sans dépendre d''un accès data center.
+
+## Quand privilégier une autre solution
+
+| Besoin | Alternative recommandée |
+|--------|--------------------------|
+| Entraînement de modèles depuis zéro, à grande échelle | DGX A100 |
+| Charge de travail multi-utilisateurs simultanée | DGX A100 |
+| Mémoire GPU supérieure à 128 GB nécessaire | DGX A100 |
+| Service d''inférence à très fort volume en production | DGX A100 ou cloud |
+
+## Bonnes pratiques
+
+- Utiliser le DGX Spark comme environnement de validation avant de lancer un entraînement complet sur une infrastructure partagée
+- Profiter de la compatibilité logicielle native avec DGX Cloud pour migrer un projet sans réécriture de code
+- Prévoir la connexion de deux unités via câble QSFP si le projet nécessite de dépasser les 200B paramètres en inférence',
+ARRAY['dgx', 'spark', 'nvidia', 'cas-usage', 'llm', 'prototypage'],
+true, 0, 0, 0);
+
+INSERT INTO public.kb_articles (id, category_id, title, slug, content, tags, published, view_count, helpful_count, not_helpful_count) VALUES
+('a0000000-0000-0000-0000-000000000019', 'c0000000-0000-0000-0000-000000000002',
+'Guide de démarrage rapide sur DGX Spark',
+'dgx-spark-guide-demarrage',
+'# Guide de démarrage rapide sur DGX Spark
+
+Ce guide présente les étapes essentielles pour configurer et démarrer un DGX Spark, en local ou en mode headless.
+
+## Prérequis
+
+- Accès physique ou réseau au DGX Spark (mode direct ou headless)
+- Un écran, clavier et souris pour la première configuration (ou une connexion réseau pour le mode headless)
+- Un compte NVIDIA pour l''accès à l''écosystème logiciel préinstallé
+
+## Étapes de démarrage
+
+1. **Choisir le mode de déploiement** : autonome (écran/clavier/souris connectés) ou headless (accès réseau uniquement)
+2. **Premier démarrage** : configurer le système via NVIDIA DGX OS (basé sur Ubuntu 24.04), incluant le réseau (Wi-Fi 7, 10 GbE ou ConnectX-7)
+3. **Vérifier le matériel** : contrôler la disponibilité du GPU et la mémoire unifiée avec `nvidia-smi`
+4. **Utiliser la pile logicielle préinstallée** : les frameworks NVIDIA (Isaac, Metropolis, Holoscan) et les outils IA standards sont prêts à l''emploi
+5. **Charger un modèle** : démarrer avec un modèle préentraîné (DeepSeek, Meta, Google, Qwen, etc.) pour valider l''environnement
+6. **Lancer fine-tuning ou inférence** selon le besoin, en surveillant l''usage mémoire (128 GB partagés CPU/GPU)
+
+## Configuration multi-systèmes (optionnel)
+
+Pour des modèles dépassant les capacités d''une seule unité (jusqu''à 405B en inférence) :
+- Relier deux DGX Spark via câble DAC QSFP56 200G (0.5m recommandé)
+- Prévoir un câble de secours ou une configuration à deux câbles pour la redondance
+- Un câble Ethernet reste nécessaire en complément selon la topologie réseau retenue
+
+## Dépannage courant
+
+| Problème | Cause probable | Solution |
+|----------|-----------------|----------|
+| Modèle trop volumineux pour la mémoire | Dépassement des 128 GB unifiés | Passer en configuration double DGX Spark ou réduire la taille du modèle (quantification FP4) |
+| Connexion réseau instable en mode headless | Wi-Fi 7 mal configuré | Basculer sur la connexion Ethernet 10 GbE ou ConnectX-7 |
+| Performances d''inférence inférieures aux attentes | Modèle non optimisé FP4 | Vérifier la quantification et l''utilisation des Tensor Cores 5e génération |
+| Échec de connexion entre deux unités | Câble QSFP non compatible | Utiliser les câbles approuvés (ex. Q56-200G-CU0-5) |',
+ARRAY['dgx', 'spark', 'nvidia', 'guide', 'demarrage', 'configuration'],
+true, 0, 0, 0);
