@@ -113,7 +113,8 @@ export async function updateSession(request: NextRequest) {
       .single()
 
     const role = profile?.role || 'customer'
-    if (role !== 'admin' && role !== 'agent') {
+    const allowedDashboardRoles = ['admin', 'supervisor', 'kb_editor', 'support_agent', 'agent']
+    if (!allowedDashboardRoles.includes(role)) {
       // Customer trying to access admin dashboard -> redirect to support page
       const url = request.nextUrl.clone()
       url.pathname = '/support'

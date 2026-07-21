@@ -96,7 +96,7 @@ Never invent pricing or GPU models that are not listed in the context.`;
       async start(controller) {
         try {
           let fullResponse = "";
-          for await (const chunk of resultStream) {
+          for await (const chunk of resultStream.stream) {
             const chunkText = chunk.text();
             if (chunkText) {
               // SSE format requires "data: <payload>\n\n"

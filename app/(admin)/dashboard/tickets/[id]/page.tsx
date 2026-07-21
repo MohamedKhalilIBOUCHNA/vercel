@@ -271,7 +271,13 @@ export default function TicketDetailPage() {
       .eq("ticket_id", ticketId)
       .order("created_at", { ascending: true });
 
-    if (messagesData) setMessages(messagesData as TicketMessage[]);
+    if (messagesData) {
+      const formattedMsgs = messagesData.map((m: any) => ({
+        ...m,
+        sender: Array.isArray(m.sender) ? m.sender[0] : m.sender,
+      }));
+      setMessages(formattedMsgs as TicketMessage[]);
+    }
 
     // Fetch recent tickets for left sidebar
     const { data: recentData } = await supabase
@@ -285,7 +291,13 @@ export default function TicketDetailPage() {
       .order("created_at", { ascending: false })
       .limit(10);
 
-    if (recentData) setRecentTickets(recentData as SidebarTicket[]);
+    if (recentData) {
+      const formattedTickets = recentData.map((t: any) => ({
+        ...t,
+        creator: Array.isArray(t.creator) ? t.creator[0] : t.creator,
+      }));
+      setRecentTickets(formattedTickets as SidebarTicket[]);
+    }
 
     setLoading(false);
   }

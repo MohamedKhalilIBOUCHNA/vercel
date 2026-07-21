@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import {
   ArrowLeft,
   Edit,
@@ -12,19 +13,18 @@ import {
   Loader2,
   ChevronDown,
   BookOpen,
-  Bold,
-  Italic,
-  Underline,
-  List,
-  ListOrdered,
-  Link as LinkIcon,
-  Image,
-  Code,
-  AlignLeft,
-  AlignCenter,
-  AlignRight,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+
+const FroalaEditor = dynamic(() => import("@/components/froala-editor"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex items-center justify-center p-12 border border-border rounded-xl bg-card">
+      <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      <span className="ml-2 text-sm text-muted-foreground">Chargement de l'éditeur Froala...</span>
+    </div>
+  ),
+});
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -272,7 +272,7 @@ export default function ArticleDetailPage() {
             Back
           </Link>
           <div className="flex items-center gap-2">
-            {userRole === "admin" && (
+            {["admin", "supervisor", "kb_editor"].includes(userRole) && (
               isEditing ? (
                 <>
                   <button
@@ -331,33 +331,14 @@ export default function ArticleDetailPage() {
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
                   className="w-full text-3xl font-bold text-foreground bg-transparent border-2 border-dashed border-border rounded-lg px-5 py-4 placeholder:text-muted-foreground/30 focus:outline-none focus:border-primary/50 transition-colors mb-6"
+                  placeholder="Titre de l'article..."
                 />
 
-                {/* Toolbar */}
-                <div className="flex items-center gap-0.5 px-3 py-2 rounded-t-lg border border-border border-b-0 bg-secondary/30 flex-wrap select-none">
-                  <ToolbarBtn icon={Bold} label="Bold" onClick={() => executeCommand("bold")} />
-                  <ToolbarBtn icon={Italic} label="Italic" onClick={() => executeCommand("italic")} />
-                  <ToolbarBtn icon={Underline} label="Underline" onClick={() => executeCommand("underline")} />
-                  <div className="w-px h-5 bg-border mx-1.5" />
-                  <ToolbarBtn icon={AlignLeft} label="Align Left" onClick={() => executeCommand("justifyLeft")} />
-                  <ToolbarBtn icon={AlignCenter} label="Center" onClick={() => executeCommand("justifyCenter")} />
-                  <ToolbarBtn icon={AlignRight} label="Align Right" onClick={() => executeCommand("justifyRight")} />
-                  <div className="w-px h-5 bg-border mx-1.5" />
-                  <ToolbarBtn icon={List} label="Bullet List" onClick={() => executeCommand("insertUnorderedList")} />
-                  <ToolbarBtn icon={ListOrdered} label="Numbered List" onClick={() => executeCommand("insertOrderedList")} />
-                  <div className="w-px h-5 bg-border mx-1.5" />
-                  <ToolbarBtn icon={LinkIcon} label="Link" onClick={handleLinkCommand} />
-                  <ToolbarBtn icon={Image} label="Image" onClick={handleImageCommand} />
-                  <ToolbarBtn icon={Code} label="Code Block" onClick={() => executeCommand("formatBlock", "pre")} />
-                </div>
-
-                <div
-                  ref={editorRef}
-                  contentEditable={true}
-                  onInput={handleEditorChange}
-                  dangerouslySetInnerHTML={{ __html: editContent }}
-                  placeholder="Type article content..."
-                  className="wysiwyg-editor w-full min-h-[400px] rounded-b-lg border border-border bg-background px-5 py-4 text-sm text-foreground leading-relaxed focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/50 transition-all overflow-y-auto prose dark:prose-invert max-w-none"
+                <FroalaEditor
+                  value={editContent}
+                  onChange={(html) => setEditContent(html)}
+                  placeholder="Rédigez le contenu de votre article de support..."
+                  minHeight={400}
                 />
               </>
             ) : (

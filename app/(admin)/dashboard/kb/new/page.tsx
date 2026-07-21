@@ -3,25 +3,25 @@
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   ArrowLeft,
-  Bold,
-  Italic,
-  Underline,
-  List,
-  ListOrdered,
-  Link as LinkIcon,
-  Image,
-  Code,
-  AlignLeft,
-  AlignCenter,
-  AlignRight,
   ChevronDown,
   Loader2,
   Save,
   Upload,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+
+const FroalaEditor = dynamic(() => import("@/components/froala-editor"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex items-center justify-center p-12 border border-border rounded-xl bg-card">
+      <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      <span className="ml-2 text-sm text-muted-foreground">Chargement de l'éditeur Froala...</span>
+    </div>
+  ),
+});
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -218,31 +218,11 @@ export default function NewArticlePage() {
               className="w-full text-3xl font-bold text-foreground bg-transparent border-2 border-dashed border-border rounded-lg px-5 py-4 placeholder:text-muted-foreground/30 focus:outline-none focus:border-primary/50 transition-colors mb-6"
             />
 
-            {/* Toolbar (Freshdesk style — formatting buttons) */}
-            <div className="flex items-center gap-0.5 px-3 py-2 rounded-t-lg border border-border border-b-0 bg-secondary/30 flex-wrap select-none">
-              <ToolbarButton icon={Bold} label="Bold" onClick={() => executeCommand("bold")} />
-              <ToolbarButton icon={Italic} label="Italic" onClick={() => executeCommand("italic")} />
-              <ToolbarButton icon={Underline} label="Underline" onClick={() => executeCommand("underline")} />
-              <div className="w-px h-5 bg-border mx-1.5" />
-              <ToolbarButton icon={AlignLeft} label="Align Left" onClick={() => executeCommand("justifyLeft")} />
-              <ToolbarButton icon={AlignCenter} label="Center" onClick={() => executeCommand("justifyCenter")} />
-              <ToolbarButton icon={AlignRight} label="Align Right" onClick={() => executeCommand("justifyRight")} />
-              <div className="w-px h-5 bg-border mx-1.5" />
-              <ToolbarButton icon={List} label="Bullet List" onClick={() => executeCommand("insertUnorderedList")} />
-              <ToolbarButton icon={ListOrdered} label="Numbered List" onClick={() => executeCommand("insertOrderedList")} />
-              <div className="w-px h-5 bg-border mx-1.5" />
-              <ToolbarButton icon={LinkIcon} label="Insert Link" onClick={handleLinkCommand} />
-              <ToolbarButton icon={Image} label="Insert Image" onClick={handleImageCommand} />
-              <ToolbarButton icon={Code} label="Preformatted / Code" onClick={() => executeCommand("formatBlock", "pre")} />
-            </div>
-
-            {/* Visual contenteditable div */}
-            <div
-              ref={editorRef}
-              contentEditable={true}
-              onInput={handleEditorChange}
-              placeholder="Type your article content here..."
-              className="wysiwyg-editor w-full min-h-[400px] rounded-b-lg border border-border bg-background px-5 py-4 text-sm text-foreground leading-relaxed focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/50 transition-all overflow-y-auto prose dark:prose-invert max-w-none"
+            <FroalaEditor
+              value={content}
+              onChange={(html) => setContent(html)}
+              placeholder="Rédigez le contenu de votre article ici..."
+              minHeight={400}
             />
           </div>
         </div>

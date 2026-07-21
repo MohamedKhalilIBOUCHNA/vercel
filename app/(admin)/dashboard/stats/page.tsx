@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import {
   BarChart3,
   Ticket,
@@ -62,6 +63,7 @@ interface StatMetrics {
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export default function AdminStatsPage() {
+  const router = useRouter();
   const [metrics, setMetrics] = useState<StatMetrics>({
     openTickets: 0,
     avgResponseHours: 0,
@@ -81,6 +83,20 @@ export default function AdminStatsPage() {
   async function fetchStats() {
     setLoading(true);
     const supabase = createClient();
+
+    // Check user role permission
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      const { data: prof } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+      if (prof && !["admin", "supervisor"].includes(prof.role)) {
+        router.push(prof.role === "kb_editor" ? "/dashboard/kb" : "/dashboard/tickets");
+        return;
+      }
+    }
 
     // 1. Fetch tickets to compute KPI metrics
     const { data: tickets } = await supabase
@@ -109,7 +125,7 @@ export default function AdminStatsPage() {
     const viewsByCat: Record<string, number> = {};
     if (articles) {
       articles.forEach((a) => {
-        const catName = a.category?.name || "Uncategorized";
+        const catName = (Array.isArray(a.category) ? a.category[0]?.name : (a.category as any)?.name) || "Uncategorized";
         viewsByCat[catName] = (viewsByCat[catName] || 0) + a.view_count;
       });
     }

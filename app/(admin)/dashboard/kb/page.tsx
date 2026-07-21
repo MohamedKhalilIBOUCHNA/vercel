@@ -225,7 +225,7 @@ export default function AdminKBPage() {
               className="w-full h-9 rounded-lg border border-border bg-background pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all"
             />
           </div>
-          {userRole === "admin" && (
+          {["admin", "supervisor", "kb_editor"].includes(userRole) && (
             <Link
               href="/dashboard/kb/new"
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors shadow-sm shrink-0"
@@ -316,7 +316,7 @@ export default function AdminKBPage() {
                     >
                       <Eye className="h-4 w-4" />
                     </Link>
-                    {userRole === "admin" && (
+                    {["admin", "supervisor", "kb_editor"].includes(userRole) && (
                       <button
                         onClick={() => handleDelete(article.id)}
                         className="p-1.5 rounded text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"

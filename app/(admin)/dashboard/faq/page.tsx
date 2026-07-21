@@ -189,7 +189,7 @@ export default function AdminFAQPage() {
               Manage frequently asked questions and their answers.
             </p>
           </div>
-          {userRole === "admin" && (
+          {["admin", "supervisor", "kb_editor"].includes(userRole) && (
             <button
               onClick={openNewModal}
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors shadow-sm"
@@ -307,7 +307,7 @@ export default function AdminFAQPage() {
 
                   {/* Action buttons */}
                   <div className="flex items-center justify-end gap-1">
-                    {userRole === "admin" && (
+                    {["admin", "supervisor", "kb_editor"].includes(userRole) && (
                       <>
                         <button
                           onClick={() => openEditModal(faq)}

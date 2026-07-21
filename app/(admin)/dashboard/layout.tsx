@@ -39,12 +39,14 @@ interface NotificationItem {
   time: string;
   read: boolean;
   type: "ticket" | "escalation";
+  link?: string;
 }
 
 interface UserProfile {
   id: string;
   full_name: string | null;
   role: string;
+  avatar_url?: string | null;
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -63,87 +65,166 @@ export default function AdminDashboardLayout({
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // ── Load user profile & recent alerts from Supabase ───────────────────────
-  useEffect(() => {
-    async function loadSession() {
-      const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+  async function loadSession() {
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
 
-      if (user) {
-        // Fetch profile
-        const { data: profData } = await supabase
-          .from("profiles")
-          .select("id, full_name, role")
-          .eq("id", user.id)
-          .single();
+    if (user) {
+      // Fetch profile
+      const { data: profData } = await supabase
+        .from("profiles")
+        .select("id, full_name, role, avatar_url")
+        .eq("id", user.id)
+        .single();
 
-        if (profData) {
-          setProfile(profData as UserProfile);
-        }
-
-        // Fetch unresolved tickets & chatbot escalations as live notifications
-        const notificationList: NotificationItem[] = [];
-
-        // 1. Unassigned open tickets
-        const { data: openTickets } = await supabase
-          .from("tickets")
-          .select("ticket_number, subject, created_at")
-          .eq("status", "open")
-          .is("assigned_to", null)
-          .order("created_at", { ascending: false })
-          .limit(3);
-
-        if (openTickets) {
-          openTickets.forEach((ticket, i) => {
-            notificationList.push({
-              id: `t-${i}`,
-              title: `Unassigned Ticket #${ticket.ticket_number}`,
-              desc: ticket.subject,
-              time: "New",
-              read: false,
-              type: "ticket",
-            });
-          });
-        }
-
-        // 2. Chatbot Escalated Chat sessions
-        const { data: escalated } = await supabase
-          .from("chat_sessions")
-          .select("id, started_at, user:profiles(full_name)")
-          .not("escalated_to_ticket_id", "is", null)
-          .order("started_at", { ascending: false })
-          .limit(2);
-
-        if (escalated) {
-          escalated.forEach((session, i) => {
-            notificationList.push({
-              id: `e-${i}`,
-              title: "AI Chat Escalated",
-              desc: `Chat from ${session.user?.full_name || "Visitor"} requires agent attention.`,
-              time: "Urgent",
-              read: false,
-              type: "escalation",
-            });
-          });
-        }
-
-        // Set state (default to fallback if database is empty)
-        setNotifications(
-          notificationList.length > 0
-            ? notificationList
-            : [
-                {
-                  id: "1",
-                  title: "Welcome to Helpdesk",
-                  desc: "Configure your settings and read the crash course guide.",
-                  time: "Just now",
-                  read: false,
-                  type: "ticket",
-                },
-              ]
-        );
+      if (profData) {
+        const cachedAvatar = typeof window !== "undefined" ? localStorage.getItem("user_avatar_url") : null;
+        setProfile({
+          ...(profData as UserProfile),
+          avatar_url: profData.avatar_url || cachedAvatar || null,
+        });
       }
+
+      // Fetch unresolved tickets & chatbot escalations as live notifications
+      const notificationList: NotificationItem[] = [];
+
+      // 1. Unassigned open tickets
+      const { data: openTickets } = await supabase
+        .from("tickets")
+        .select("id, ticket_number, subject, created_at")
+        .eq("status", "open")
+        .is("assigned_to", null)
+        .order("created_at", { ascending: false })
+        .limit(5);
+
+      if (openTickets) {
+        openTickets.forEach((ticket) => {
+          notificationList.push({
+            id: `t-${ticket.id}`,
+            title: `Ticket #${ticket.ticket_number} — Non assigné`,
+            desc: ticket.subject,
+            time: formatRelativeTime(ticket.created_at),
+            read: false,
+            type: "ticket",
+            link: `/dashboard/tickets/${ticket.id}`,
+          });
+        });
+      }
+
+      // 2. Recently updated tickets (status changes, new messages)
+      const { data: recentTickets } = await supabase
+        .from("tickets")
+        .select("id, ticket_number, subject, status, updated_at")
+        .neq("status", "open")
+        .order("updated_at", { ascending: false })
+        .limit(3);
+
+      if (recentTickets) {
+        recentTickets.forEach((ticket) => {
+          const statusLabels: Record<string, string> = {
+            in_progress: "En cours",
+            resolved: "Résolu",
+            closed: "Fermé",
+          };
+          notificationList.push({
+            id: `tu-${ticket.id}`,
+            title: `Ticket #${ticket.ticket_number} — ${statusLabels[ticket.status] || ticket.status}`,
+            desc: ticket.subject,
+            time: formatRelativeTime(ticket.updated_at),
+            read: true,
+            type: "ticket",
+            link: `/dashboard/tickets/${ticket.id}`,
+          });
+        });
+      }
+
+      // 3. Chatbot Escalated Chat sessions
+      const { data: escalated } = await supabase
+        .from("chat_sessions")
+        .select("id, started_at, user:profiles(full_name)")
+        .not("escalated_to_ticket_id", "is", null)
+        .order("started_at", { ascending: false })
+        .limit(2);
+
+      if (escalated) {
+        escalated.forEach((session) => {
+          const userName = Array.isArray(session.user)
+            ? session.user[0]?.full_name
+            : (session.user as any)?.full_name;
+          notificationList.push({
+            id: `e-${session.id}`,
+            title: "Chat IA Escaladé",
+            desc: `Chat de ${userName || "Visiteur"} nécessite une intervention agent.`,
+            time: formatRelativeTime(session.started_at),
+            read: false,
+            type: "escalation",
+            link: "/dashboard/tickets",
+          });
+        });
+      }
+
+      setNotifications(
+        notificationList.length > 0
+          ? notificationList
+          : [
+              {
+                id: "welcome",
+                title: "Aucune notification",
+                desc: "Tout est à jour ! Aucun ticket ou escalade en attente.",
+                time: "Maintenant",
+                read: true,
+                type: "ticket",
+                link: "/dashboard/tickets",
+              },
+            ]
+      );
     }
+  }
+
+  // Helper: relative time formatting
+  function formatRelativeTime(dateStr: string): string {
+    const now = new Date();
+    const date = new Date(dateStr);
+    const diffMs = now.getTime() - date.getTime();
+    const diffMin = Math.floor(diffMs / 60000);
+    const diffHr = Math.floor(diffMin / 60);
+    const diffDay = Math.floor(diffHr / 24);
+
+    if (diffMin < 1) return "À l'instant";
+    if (diffMin < 60) return `Il y a ${diffMin} min`;
+    if (diffHr < 24) return `Il y a ${diffHr}h`;
+    if (diffDay < 7) return `Il y a ${diffDay}j`;
+    return date.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+  }
+
+  useEffect(() => {
     loadSession();
+
+    // Subscribe to real-time ticket inserts
+    const supabase = createClient();
+    const channel = supabase
+      .channel("notifications-tickets")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "tickets" },
+        () => {
+          loadSession(); // Refresh notifications on new ticket
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "tickets" },
+        () => {
+          loadSession(); // Refresh notifications on ticket update
+        }
+      )
+      .subscribe();
+
+    window.addEventListener("profile_updated", loadSession);
+    return () => {
+      window.removeEventListener("profile_updated", loadSession);
+      supabase.removeChannel(channel);
+    };
   }, [pathname]);
 
   // ── Logout implementation ─────────────────────────────────────────────────
@@ -161,10 +242,14 @@ export default function AdminDashboardLayout({
     setNotifications(notifications.map((n) => ({ ...n, read: true })));
   }
 
-  function handleNotificationClick(id: string) {
+  function handleNotificationClick(notif: NotificationItem) {
     setNotifications(
-      notifications.map((n) => (n.id === id ? { ...n, read: true } : n))
+      notifications.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
     );
+    setShowBellDropdown(false);
+    if (notif.link) {
+      router.push(notif.link);
+    }
   }
 
   // Initial user avatar letters
@@ -203,27 +288,41 @@ export default function AdminDashboardLayout({
         {/* Sidebar Nav Links */}
         <div className="flex-1 overflow-y-auto py-6">
           <nav className="space-y-1.5 px-3">
-            {sidebarLinks.map((link) => {
-              const isActive = pathname.startsWith(link.href);
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={`flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium transition-all relative ${
-                    isActive
-                      ? "bg-[#181922] text-white"
-                      : "hover:bg-[#12131a] hover:text-[#e4e5eb]"
-                  }`}
-                >
-                  {/* Left border active indicator */}
-                  {isActive && (
-                    <div className="absolute left-0 top-1.5 bottom-1.5 w-[3px] bg-primary rounded-r" />
-                  )}
-                  <link.icon className={`h-4.5 w-4.5 shrink-0 ${isActive ? "text-primary" : ""}`} />
-                  {link.label}
-                </Link>
-              );
-            })}
+            {(() => {
+              const userRole = profile?.role || "admin";
+              const allowed = sidebarLinks.filter((link) => {
+                if (userRole === "admin" || userRole === "supervisor") return true;
+                if (userRole === "support_agent" || userRole === "agent") {
+                  return link.href === "/dashboard/tickets" || link.href === "/dashboard/kb" || link.href === "/dashboard/faq";
+                }
+                if (userRole === "kb_editor") {
+                  return link.href === "/dashboard/kb" || link.href === "/dashboard/faq";
+                }
+                return true;
+              });
+
+              return allowed.map((link) => {
+                const isActive = pathname.startsWith(link.href);
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    className={`flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium transition-all relative ${
+                      isActive
+                        ? "bg-[#181922] text-white"
+                        : "hover:bg-[#12131a] hover:text-[#e4e5eb]"
+                    }`}
+                  >
+                    {/* Left border active indicator */}
+                    {isActive && (
+                      <div className="absolute left-0 top-1.5 bottom-1.5 w-[3px] bg-primary rounded-r" />
+                    )}
+                    <link.icon className={`h-4.5 w-4.5 shrink-0 ${isActive ? "text-primary" : ""}`} />
+                    {link.label}
+                  </Link>
+                );
+              });
+            })()}
           </nav>
         </div>
 
@@ -383,7 +482,7 @@ export default function AdminDashboardLayout({
                     {notifications.map((item) => (
                       <div
                         key={item.id}
-                        onClick={() => handleNotificationClick(item.id)}
+                        onClick={() => handleNotificationClick(item)}
                         className={`px-4 py-3 hover:bg-secondary/40 transition-colors cursor-pointer flex gap-2.5 ${
                           !item.read ? "bg-primary/[0.03]" : ""
                         }`}
@@ -422,9 +521,17 @@ export default function AdminDashboardLayout({
                   setShowProfileDropdown(!showProfileDropdown);
                   setShowBellDropdown(false);
                 }}
-                className="h-9 w-9 rounded-full bg-primary/10 text-primary border border-primary/20 flex items-center justify-center text-sm font-bold cursor-pointer hover:bg-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all shadow-sm"
+                className="h-9 w-9 rounded-full bg-primary/10 text-primary border border-primary/20 flex items-center justify-center text-sm font-bold cursor-pointer hover:bg-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all shadow-sm overflow-hidden"
               >
-                {avatarInitials}
+                {profile?.avatar_url ? (
+                  <img
+                    src={profile.avatar_url}
+                    alt="Profile"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  avatarInitials
+                )}
               </button>
 
               {/* Profile Dropdown Panel */}
@@ -439,6 +546,14 @@ export default function AdminDashboardLayout({
                     </p>
                   </div>
                   <div className="py-1">
+                    <Link
+                      href="/dashboard/profile"
+                      onClick={() => setShowProfileDropdown(false)}
+                      className="flex w-full items-center gap-2 px-4 py-2 text-sm text-foreground hover:bg-secondary transition-all text-left font-medium"
+                    >
+                      <User className="h-4 w-4 text-primary" />
+                      My Profile
+                    </Link>
                     <Link
                       href="/dashboard/settings"
                       onClick={() => setShowProfileDropdown(false)}

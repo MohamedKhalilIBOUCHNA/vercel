@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import {
   Settings,
   Globe,
@@ -15,6 +16,12 @@ import {
   Code,
   User,
   ShieldAlert,
+  UserPlus,
+  Copy,
+  Check,
+  X,
+  Key,
+  ExternalLink,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -38,17 +45,35 @@ interface Profile {
   id: string;
   full_name: string | null;
   role: string;
-  company: string | null;
+  company?: string | null;
+  email?: string | null;
+}
+
+interface InvitedCredentials {
+  email: string;
+  tempPassword: string;
+  role: string;
+  fullName: string;
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export default function AdminSettingsPage() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<"branding" | "logic" | "emails" | "security">("branding");
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [allProfiles, setAllProfiles] = useState<Profile[]>([]);
+  const [teamProfiles, setTeamProfiles] = useState<Profile[]>([]);
 
-  // State settings
+  // Invite Team Member modal state
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteFullName, setInviteFullName] = useState("");
+  const [inviteRole, setInviteRole] = useState<"support_agent" | "kb_editor" | "supervisor" | "admin">("support_agent");
+  const [inviting, setInviting] = useState(false);
+  const [invitedCredentials, setInvitedCredentials] = useState<InvitedCredentials | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  // System settings state
   const [sysSettings, setSysSettings] = useState<SystemSettings>({
     portalName: "mydgx.ma",
     supportEmail: "support@mydgx.ma",
@@ -58,7 +83,7 @@ export default function AdminSettingsPage() {
     slaHours: 24,
   });
 
-  // State Email Templates
+  // Email Templates state
   const [creationTemplate, setCreationTemplate] = useState<EmailTemplate>({
     subject: "[Ticket #{ticket_number}] {ticket_subject}",
     body: "Hi {customer_name},\n\nWe have received your ticket request. An agent will review it shortly.\n\nBest regards,\nSupport Team",
@@ -69,38 +94,52 @@ export default function AdminSettingsPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    async function loadData() {
-      const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-
-      if (user) {
-        // Current profile info
-        const { data: profData } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", user.id)
-          .single();
-
-        if (profData) {
-          setProfile(profData as Profile);
-        }
-
-        // Fetch all profiles to manage security roles (only if admin)
-        const { data: allProfs } = await supabase
-          .from("profiles")
-          .select("*")
-          .order("full_name", { ascending: true })
-          .limit(20);
-        if (allProfs) {
-          setAllProfiles(allProfs as Profile[]);
-        }
-      }
-      setLoading(false);
-    }
     loadData();
   }, []);
 
-  // Update profile role (Security & Roles action)
+  async function loadData() {
+    setLoading(true);
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (user) {
+      // Current profile info
+      const { data: profData } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .single();
+
+      if (profData) {
+        setProfile(profData as Profile);
+        if (!["admin", "supervisor"].includes(profData.role)) {
+          router.push(profData.role === "kb_editor" ? "/dashboard/kb" : "/dashboard/tickets");
+          return;
+        }
+      }
+
+      await fetchTeamProfiles();
+    }
+    setLoading(false);
+  }
+
+  async function fetchTeamProfiles() {
+    const supabase = createClient();
+    // Fetch all team members (support_agent, agent, kb_editor, supervisor, admin)
+    const { data: teamData } = await supabase
+      .from("profiles")
+      .select("*")
+      .in("role", ["agent", "support_agent", "kb_editor", "supervisor", "admin"])
+      .order("full_name", { ascending: true });
+
+    if (teamData) {
+      setTeamProfiles(teamData as Profile[]);
+    }
+  }
+
+  // Update profile role
   async function handleChangeRole(userId: string, newRole: "customer" | "agent" | "admin") {
     const supabase = createClient();
     const { error } = await supabase
@@ -109,11 +148,54 @@ export default function AdminSettingsPage() {
       .eq("id", userId);
 
     if (!error) {
-      setSuccessMsg("User role updated successfully!");
-      setAllProfiles(
-        allProfiles.map((p) => (p.id === userId ? { ...p, role: newRole } : p))
-      );
+      setSuccessMsg("Role updated successfully!");
+      fetchTeamProfiles();
       setTimeout(() => setSuccessMsg(""), 3000);
+    }
+  }
+
+  // Invite new team member handler
+  async function handleInviteMember(e: React.FormEvent) {
+    e.preventDefault();
+    if (!inviteEmail.trim()) return;
+    setInviting(true);
+
+    try {
+      const res = await fetch("/api/admin/invite-member", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: inviteEmail.trim(),
+          fullName: inviteFullName.trim(),
+          role: inviteRole,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        const errText = typeof data.error === "string" ? data.error : (data.error?.message || "Échec de l'envoi de l'invitation");
+        throw new Error(errText);
+      }
+
+      setInvitedCredentials({
+        email: inviteEmail.trim(),
+        tempPassword: data.tempPassword,
+        role: inviteRole,
+        fullName: inviteFullName.trim() || inviteEmail.trim().split("@")[0],
+      });
+
+      await fetchTeamProfiles();
+
+      // Reset form
+      setInviteEmail("");
+      setInviteFullName("");
+      setInviteRole("support_agent");
+      setIsInviteModalOpen(false);
+    } catch (err: any) {
+      const errorMsg = err?.message || String(err);
+      alert("Erreur lors de l'invitation : " + errorMsg);
+    } finally {
+      setInviting(false);
     }
   }
 
@@ -122,13 +204,10 @@ export default function AdminSettingsPage() {
     setSaving(true);
     setSuccessMsg("");
 
-    // Simulate database API save delay
     await new Promise((resolve) => setTimeout(resolve, 500));
 
     setSuccessMsg("Settings updated successfully!");
     setSaving(false);
-
-    // Auto-clear success alert
     setTimeout(() => setSuccessMsg(""), 3000);
   }
 
@@ -150,7 +229,7 @@ export default function AdminSettingsPage() {
           Settings Panel
         </h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Configure helpdesk brand identity, system support rules, dynamic emails templates, and team privileges.
+          Configure helpdesk brand identity, system support rules, dynamic email templates, and team privileges.
         </p>
       </div>
 
@@ -258,26 +337,6 @@ export default function AdminSettingsPage() {
                       />
                     </div>
                   </div>
-
-                  {/* Accent Theme Color */}
-                  <div>
-                    <label className="text-sm font-medium text-foreground mb-1.5 block">
-                      Portal Accent Color
-                    </label>
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="color"
-                        value={sysSettings.accentColor}
-                        onChange={(e) =>
-                          setSysSettings({ ...sysSettings, accentColor: e.target.value })
-                        }
-                        className="h-10 w-16 rounded-lg border border-border bg-background cursor-pointer"
-                      />
-                      <span className="text-xs text-muted-foreground font-mono">
-                        {sysSettings.accentColor.toUpperCase()}
-                      </span>
-                    </div>
-                  </div>
                 </div>
               </div>
             )}
@@ -287,57 +346,44 @@ export default function AdminSettingsPage() {
               <div className="rounded-xl border border-border bg-card p-6 space-y-4 shadow-sm animate-in fade-in duration-200">
                 <h3 className="text-base font-semibold text-foreground flex items-center gap-2 border-b border-border pb-3">
                   <Sliders className="h-4.5 w-4.5 text-primary" />
-                  Support Logic
+                  Support Logic & Automation
                 </h3>
 
                 <div className="space-y-4">
-                  <label className="flex items-start gap-3 cursor-pointer">
+                  <label className="flex items-center justify-between p-3.5 rounded-lg border border-border bg-background/50 hover:bg-background transition-colors cursor-pointer">
+                    <div>
+                      <span className="text-sm font-medium text-foreground block">
+                        Auto-Escalate Unresolved AI Chats
+                      </span>
+                      <span className="text-xs text-muted-foreground block mt-0.5">
+                        Automatically create a human ticket when the AI chatbot cannot answer.
+                      </span>
+                    </div>
                     <input
                       type="checkbox"
                       checked={sysSettings.autoEscalate}
                       onChange={(e) =>
                         setSysSettings({ ...sysSettings, autoEscalate: e.target.checked })
                       }
-                      className="h-4 w-4 rounded border-border accent-primary mt-0.5"
+                      className="h-4 w-4 rounded border-border accent-primary"
                     />
-                    <div>
-                      <span className="text-sm font-medium text-foreground block">
-                        AI Chatbot auto-escalation
-                      </span>
-                      <span className="text-xs text-muted-foreground block mt-0.5">
-                        Automatically create human support tickets when the chatbot fails.
-                      </span>
-                    </div>
                   </label>
 
                   <div>
                     <label className="text-sm font-medium text-foreground mb-1.5 block">
-                      Default Ticket Priority
-                    </label>
-                    <select
-                      value={sysSettings.defaultPriority}
-                      onChange={(e) =>
-                        setSysSettings({ ...sysSettings, defaultPriority: e.target.value })
-                      }
-                      className="w-full h-10 rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all"
-                    >
-                      <option value="low">Low</option>
-                      <option value="medium">Medium</option>
-                      <option value="high">High</option>
-                      <option value="urgent">Urgent</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-sm font-medium text-foreground mb-1.5 block">
-                      Resolution SLA (Hours)
+                      Target SLA Response Time (Hours)
                     </label>
                     <input
                       type="number"
                       value={sysSettings.slaHours}
                       onChange={(e) =>
-                        setSysSettings({ ...sysSettings, slaHours: parseInt(e.target.value) || 24 })
+                        setSysSettings({
+                          ...sysSettings,
+                          slaHours: parseInt(e.target.value) || 24,
+                        })
                       }
+                      min={1}
+                      max={168}
                       className="w-full h-10 rounded-lg border border-border bg-background px-4 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all"
                     />
                   </div>
@@ -354,11 +400,6 @@ export default function AdminSettingsPage() {
                 </h3>
 
                 <div className="space-y-4">
-                  <p className="text-xs text-muted-foreground">
-                    Define automated auto-responses templates sent to customers on ticket status changes.
-                  </p>
-
-                  {/* Template Subject */}
                   <div>
                     <label className="text-sm font-medium text-foreground mb-1.5 block">
                       Auto-reply Subject
@@ -369,12 +410,11 @@ export default function AdminSettingsPage() {
                       onChange={(e) =>
                         setCreationTemplate({ ...creationTemplate, subject: e.target.value })
                       }
-                      className="w-full h-10 rounded-lg border border-border bg-background px-4 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all font-mono text-xs"
+                      className="w-full h-10 rounded-lg border border-border bg-background px-4 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all"
                       required
                     />
                   </div>
 
-                  {/* Template Body */}
                   <div>
                     <label className="text-sm font-medium text-foreground mb-1.5 block">
                       Auto-reply Body
@@ -390,7 +430,6 @@ export default function AdminSettingsPage() {
                     />
                   </div>
 
-                  {/* Variables Helper */}
                   <div className="rounded-lg bg-secondary/30 border border-border/60 p-3.5 space-y-1.5">
                     <span className="text-xs font-semibold text-foreground flex items-center gap-1">
                       <Code className="h-3.5 w-3.5" /> Template Variables:
@@ -408,7 +447,7 @@ export default function AdminSettingsPage() {
             {/* ── 4. Security & Roles Tab ── */}
             {activeTab === "security" && (
               <div className="space-y-6 animate-in fade-in duration-200">
-                {/* Current profile info */}
+                {/* Current Profile */}
                 {profile && (
                   <div className="rounded-xl border border-border bg-card p-6 space-y-4 shadow-sm">
                     <h3 className="text-base font-semibold text-foreground flex items-center gap-2 border-b border-border pb-3">
@@ -429,49 +468,112 @@ export default function AdminSettingsPage() {
                   </div>
                 )}
 
-                {/* Manage User Roles (Admin Panel feature) */}
+                {/* Manage Team Roles Section */}
                 <div className="rounded-xl border border-border bg-card p-6 space-y-4 shadow-sm">
-                  <div className="flex items-center gap-2 border-b border-border pb-3">
-                    <ShieldAlert className="h-4.5 w-4.5 text-amber-500" />
-                    <div>
-                      <h3 className="text-base font-semibold text-foreground">
-                        Manage Team Roles
-                      </h3>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        Update employee system roles (Customer, Agent, Admin).
-                      </p>
+                  <div className="flex items-center justify-between border-b border-border pb-4 flex-wrap gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-2 rounded-lg bg-amber-500/10 text-amber-500">
+                        <ShieldAlert className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <h3 className="text-base font-semibold text-foreground">
+                          Manage Team Roles
+                        </h3>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          Gestion des membres de l'équipe (Agents & Administrateurs).
+                        </p>
+                      </div>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsInviteModalOpen(true)}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-all shadow-sm"
+                    >
+                      <UserPlus className="h-4 w-4" />
+                      + Invite Team Member
+                    </button>
                   </div>
 
+                  {/* Team Members List */}
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
                       <thead>
-                        <tr className="border-b border-border text-muted-foreground font-semibold">
-                          <th className="pb-2">Name</th>
-                          <th className="pb-2">Role</th>
-                          <th className="pb-2 text-right">Actions</th>
+                        <tr className="border-b border-border text-muted-foreground font-semibold uppercase tracking-wider">
+                          <th className="py-2.5">Membre</th>
+                          <th className="py-2.5">Rôle</th>
+                          <th className="py-2.5 text-right">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border/60">
-                        {allProfiles.map((p) => (
-                          <tr key={p.id} className="hover:bg-secondary/10">
-                            <td className="py-2.5 font-medium text-foreground">{p.full_name || "Unknown"}</td>
-                            <td className="py-2.5 capitalize">{p.role}</td>
-                            <td className="py-2.5 text-right">
-                              <select
-                                value={p.role}
-                                onChange={(e) =>
-                                  handleChangeRole(p.id, e.target.value as any)
-                                }
-                                className="rounded border border-border bg-background text-[11px] px-2 py-1 text-foreground"
-                              >
-                                <option value="customer">Customer</option>
-                                <option value="agent">Agent</option>
-                                <option value="admin">Admin</option>
-                              </select>
+                        {teamProfiles.length > 0 ? (
+                          teamProfiles.map((p) => (
+                            <tr key={p.id} className="hover:bg-secondary/20 transition-colors">
+                              <td className="py-3 font-medium text-foreground flex items-center gap-2.5">
+                                <div className="h-7 w-7 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs">
+                                  {(p.full_name || "?").charAt(0).toUpperCase()}
+                                </div>
+                                <div>
+                                  <span className="block text-foreground font-medium">
+                                    {p.full_name || "Unknown Member"}
+                                  </span>
+                                  {p.email && (
+                                    <span className="text-[11px] text-muted-foreground">
+                                      {p.email}
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-3">
+                                {(() => {
+                                  let label = "Agent Support";
+                                  let style = "bg-blue-500/10 text-blue-400 border-blue-500/20";
+                                  if (p.role === "admin") {
+                                    label = "Administrateur";
+                                    style = "bg-purple-500/10 text-purple-400 border-purple-500/20";
+                                  } else if (p.role === "supervisor") {
+                                    label = "Superviseur Support";
+                                    style = "bg-amber-500/10 text-amber-400 border-amber-500/20";
+                                  } else if (p.role === "kb_editor") {
+                                    label = "Responsable KB & Content";
+                                    style = "bg-emerald-500/10 text-emerald-400 border-emerald-500/20";
+                                  } else if (p.role === "support_agent" || p.role === "agent") {
+                                    label = "Agent Support (Tickets)";
+                                    style = "bg-blue-500/10 text-blue-400 border-blue-500/20";
+                                  }
+                                  return (
+                                    <span
+                                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${style}`}
+                                    >
+                                      {label}
+                                    </span>
+                                  );
+                                })()}
+                              </td>
+                              <td className="py-3 text-right">
+                                <select
+                                  value={p.role}
+                                  onChange={(e) =>
+                                    handleChangeRole(p.id, e.target.value as any)
+                                  }
+                                  className="rounded-lg border border-border bg-background text-xs px-2.5 py-1 text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
+                                >
+                                  <option value="support_agent">Agent Support (Tickets)</option>
+                                  <option value="kb_editor">Responsable KB & FAQ (Rédacteur)</option>
+                                  <option value="supervisor">Superviseur Support & Analytics</option>
+                                  <option value="admin">Administrateur Système (Accès Total)</option>
+                                  <option value="customer">Retirer de l'équipe (Rendre Client)</option>
+                                </select>
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={3} className="py-6 text-center text-muted-foreground">
+                              Aucun membre d'équipe enregistré. Cliquez sur "+ Invite Team Member" pour en ajouter un.
                             </td>
                           </tr>
-                        ))}
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -499,6 +601,148 @@ export default function AdminSettingsPage() {
           </form>
         </div>
       </div>
+
+      {/* ════════ Modal 1: Invite Team Member Input ════════ */}
+      {isInviteModalOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="bg-card border border-border rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
+                <UserPlus className="h-5 w-5 text-primary" />
+                Inviter un Membre d'Équipe
+              </h3>
+              <button
+                onClick={() => setIsInviteModalOpen(false)}
+                className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-secondary transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleInviteMember} className="space-y-4">
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">
+                  Adresse Email <span className="text-red-400">*</span>
+                </label>
+                <input
+                  type="email"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="ex: agent@mydgx.ma"
+                  className="w-full h-10 rounded-lg border border-border bg-background px-3.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">
+                  Nom Complet
+                </label>
+                <input
+                  type="text"
+                  value={inviteFullName}
+                  onChange={(e) => setInviteFullName(e.target.value)}
+                  placeholder="ex: Karim Bennani"
+                  className="w-full h-10 rounded-lg border border-border bg-background px-3.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">
+                  Rôle attribué <span className="text-red-400">*</span>
+                </label>
+                <select
+                  value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value as any)}
+                  className="w-full h-10 rounded-lg border border-border bg-background px-3.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                >
+                  <option value="support_agent">Agent Support — Traitement des Tickets Clients</option>
+                  <option value="kb_editor">Responsable KB & FAQ — Édition et publication d'articles</option>
+                  <option value="supervisor">Superviseur Support — Tickets, KB et Analytics</option>
+                  <option value="admin">Administrateur Système — Accès total et gestion de l'équipe</option>
+                </select>
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-3 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setIsInviteModalOpen(false)}
+                  className="px-4 py-2 rounded-lg text-sm text-muted-foreground hover:bg-secondary transition-colors"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={inviting || !inviteEmail.trim()}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors shadow-sm"
+                >
+                  {inviting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Key className="h-4 w-4" />
+                  )}
+                  Générer & Inviter
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ════════ Modal 2: Invitation Sent Feedback ════════ */}
+      {invitedCredentials && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-card border border-emerald-500/30 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-lg font-bold text-emerald-400 flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                Invitation Envoyée par Email !
+              </h3>
+              <button
+                onClick={() => setInvitedCredentials(null)}
+                className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-secondary transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Un email d'invitation contenant les identifiants temporaires a été envoyé à <strong className="text-foreground">{invitedCredentials.fullName}</strong>. L'utilisateur devra se connecter avec le mot de passe temporaire puis le réinitialiser.
+            </p>
+
+            <div className="rounded-xl bg-secondary/50 border border-border p-4 space-y-3 font-mono text-xs">
+              <div className="flex justify-between items-center pb-2 border-b border-border/60">
+                <span className="text-muted-foreground font-sans">Email :</span>
+                <span className="text-foreground font-bold">{invitedCredentials.email}</span>
+              </div>
+              <div className="flex justify-between items-center pb-2 border-b border-border/60">
+                <span className="text-muted-foreground font-sans">Mot de passe temporaire :</span>
+                <span className="text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                  {invitedCredentials.tempPassword}
+                </span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground font-sans">Rôle attribué :</span>
+                <span className="text-primary font-bold uppercase">{invitedCredentials.role}</span>
+              </div>
+            </div>
+
+            <div className="rounded-lg bg-amber-500/10 border border-amber-500/20 p-3 text-[11px] text-amber-200/80 font-sans">
+              <strong>📧 Email envoyé</strong> — L'utilisateur a reçu un email avec son mot de passe temporaire et un lien de connexion direct. Il devra obligatoirement réinitialiser son mot de passe à la première connexion.
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-border flex-wrap">
+              <button
+                type="button"
+                onClick={() => setInvitedCredentials(null)}
+                className="px-5 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors shadow-sm"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
