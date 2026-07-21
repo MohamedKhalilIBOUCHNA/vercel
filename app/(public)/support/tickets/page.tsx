@@ -164,7 +164,7 @@ export default function TicketsPage() {
   const [loading, setLoading] = useState(true);
   const [sendingReply, setSendingReply] = useState(false);
   const [isOtherTyping, setIsOtherTyping] = useState(false);
-  const [isSeen, setIsSeen] = useState(false);
+  const [otherReadAt, setOtherReadAt] = useState<string | null>(null);
 
   const typingTimeoutRef = useRef<any>(null);
   const channelRef = useRef<any>(null);
@@ -177,33 +177,35 @@ export default function TicketsPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [tickets, selectedTicket]);
 
-  // Polling + Broadcast channel when a ticket is selected
+  // Mark ticket as read + Polling + Broadcast when a ticket is selected
   useEffect(() => {
     if (!selectedTicket || !currentUser) return;
     const supabase = createClient();
 
-    // ── Broadcast channel for typing + seen (works instantly) ──
+    // ── Mark ticket as read immediately ──
+    supabase.from("ticket_read_receipts").upsert(
+      { ticket_id: selectedTicket, user_id: currentUser.id, last_read_at: new Date().toISOString() },
+      { onConflict: "ticket_id,user_id" }
+    ).then(() => console.log("[ReadReceipt] Marked as read"));
+
+    // ── Broadcast channel for typing + instant seen ──
     const channel = supabase.channel(`room-ticket-${selectedTicket}`, {
       config: { broadcast: { self: false } },
     });
 
     channel
       .on("broadcast", { event: "typing" }, (payload) => {
-        console.log("[Realtime] Received typing event:", payload);
         if (payload.payload?.senderId !== currentUser?.id) {
           setIsOtherTyping(payload.payload?.isTyping || false);
         }
       })
       .on("broadcast", { event: "seen" }, (payload) => {
-        console.log("[Realtime] Received seen event:", payload);
         if (payload.payload?.readerId !== currentUser?.id) {
-          setIsSeen(true);
+          setOtherReadAt(payload.payload?.timestamp || new Date().toISOString());
         }
       })
       .subscribe((status) => {
-        console.log("[Realtime] Channel status:", status);
         if (status === "SUBSCRIBED") {
-          // Tell the other side we're looking at the conversation
           channel.send({
             type: "broadcast",
             event: "seen",
@@ -214,8 +216,9 @@ export default function TicketsPage() {
 
     channelRef.current = channel;
 
-    // ── Polling every 3s for new messages (reliable fallback) ──
-    async function pollMessages() {
+    // ── Polling every 3s for messages + read receipts ──
+    async function pollData() {
+      // Poll messages
       const { data } = await supabase
         .from("ticket_messages")
         .select("*")
@@ -229,17 +232,38 @@ export default function TicketsPage() {
             t.id === selectedTicket ? { ...t, messages: data } : t
           )
         );
-        // New message from agent → stop typing indicator
         const lastMsg = data[data.length - 1];
         if (lastMsg && lastMsg.sender_type !== "customer") {
           setIsOtherTyping(false);
         }
+
+        // Update our read receipt when new messages arrive
+        supabase.from("ticket_read_receipts").upsert(
+          { ticket_id: selectedTicket, user_id: currentUser.id, last_read_at: new Date().toISOString() },
+          { onConflict: "ticket_id,user_id" }
+        );
+      }
+
+      // Poll read receipts from agents/other users
+      const { data: receipts } = await supabase
+        .from("ticket_read_receipts")
+        .select("last_read_at, user_id")
+        .eq("ticket_id", selectedTicket)
+        .neq("user_id", currentUser.id);
+
+      if (receipts && receipts.length > 0) {
+        // Take the most recent read time from any other user
+        const latestRead = receipts.reduce((latest: string, r: any) =>
+          r.last_read_at > latest ? r.last_read_at : latest
+        , "");
+        if (latestRead) {
+          setOtherReadAt(latestRead);
+        }
       }
     }
 
-    // Initial poll
-    pollMessages();
-    pollingRef.current = setInterval(pollMessages, 3000);
+    pollData();
+    pollingRef.current = setInterval(pollData, 3000);
 
     return () => {
       clearInterval(pollingRef.current);
@@ -335,7 +359,7 @@ export default function TicketsPage() {
   const handleSendReply = async () => {
     if (!replyText.trim() || !selectedTicket || !currentUser) return;
     setSendingReply(true);
-    setIsSeen(false); // Reset seen for new outgoing message
+    // otherReadAt will be updated via polling when the agent opens the ticket
     const supabase = createClient();
     const { error } = await supabase
       .from("ticket_messages")
@@ -472,13 +496,12 @@ export default function TicketsPage() {
 
           {activeTicket.messages.map((msg: any, idx: number) => {
             const isAgentMsg = msg.sender_type === "agent" || msg.sender_type === "ai";
-            // A customer message is "Vu" if there is ANY agent message sent after it
+            // A customer message is "Vu" if the agent opened the ticket AFTER this message was sent
             let msgIsSeen = false;
-            if (!isAgentMsg) {
+            if (!isAgentMsg && otherReadAt) {
               const msgTime = new Date(msg.created_at).getTime();
-              msgIsSeen = activeTicket.messages.some(
-                (m: any) => (m.sender_type === "agent" || m.sender_type === "ai") && new Date(m.created_at).getTime() > msgTime
-              );
+              const readTime = new Date(otherReadAt).getTime();
+              msgIsSeen = readTime > msgTime;
             }
             return (
               <TicketMessage key={msg.id} message={msg} isAgent={isAgentMsg} isSeen={msgIsSeen} />

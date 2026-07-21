@@ -194,7 +194,7 @@ export default function TicketDetailPage() {
 
   // Realtime & Presence states
   const [isCustomerTyping, setIsCustomerTyping] = useState(false);
-  const [isSeen, setIsSeen] = useState(false);
+  const [customerReadAt, setCustomerReadAt] = useState<string | null>(null);
 
   const pollingRef = useRef<any>(null);
   const lastMsgCountRef = useRef<number>(0);
@@ -218,6 +218,12 @@ export default function TicketDetailPage() {
     if (!ticketId || !currentUserId) return;
     const supabase = createClient();
 
+    // ── Mark ticket as read by admin immediately ──
+    supabase.from("ticket_read_receipts").upsert(
+      { ticket_id: ticketId, user_id: currentUserId, last_read_at: new Date().toISOString() },
+      { onConflict: "ticket_id,user_id" }
+    ).then(() => console.log("[Admin ReadReceipt] Marked as read"));
+
     // ── Broadcast channel for typing + seen ──
     const channel = supabase.channel(`room-ticket-${ticketId}`, {
       config: { broadcast: { self: false } },
@@ -231,7 +237,7 @@ export default function TicketDetailPage() {
       })
       .on("broadcast", { event: "seen" }, (payload) => {
         if (payload.payload?.readerId !== currentUserId) {
-          setIsSeen(true);
+          setCustomerReadAt(payload.payload?.timestamp || new Date().toISOString());
         }
       })
       .subscribe((status) => {
@@ -246,8 +252,8 @@ export default function TicketDetailPage() {
 
     channelRef.current = channel;
 
-    // ── Polling every 3s for new messages ──
-    async function pollMessages() {
+    // ── Polling every 3s for new messages & read receipts ──
+    async function pollData() {
       const { data } = await supabase
         .from("ticket_messages")
         .select(
@@ -268,11 +274,33 @@ export default function TicketDetailPage() {
         if (lastMsg && lastMsg.sender_type === "customer") {
           setIsCustomerTyping(false);
         }
+
+        // Update admin's read receipt when new messages arrive
+        supabase.from("ticket_read_receipts").upsert(
+          { ticket_id: ticketId, user_id: currentUserId, last_read_at: new Date().toISOString() },
+          { onConflict: "ticket_id,user_id" }
+        );
+      }
+
+      // Poll read receipts from customer
+      const { data: receipts } = await supabase
+        .from("ticket_read_receipts")
+        .select("last_read_at, user_id")
+        .eq("ticket_id", ticketId)
+        .neq("user_id", currentUserId);
+
+      if (receipts && receipts.length > 0) {
+        const latestRead = receipts.reduce((latest: string, r: any) =>
+          r.last_read_at > latest ? r.last_read_at : latest
+        , "");
+        if (latestRead) {
+          setCustomerReadAt(latestRead);
+        }
       }
     }
 
-    pollMessages();
-    pollingRef.current = setInterval(pollMessages, 3000);
+    pollData();
+    pollingRef.current = setInterval(pollData, 3000);
 
     return () => {
       clearInterval(pollingRef.current);
@@ -790,13 +818,15 @@ export default function TicketDetailPage() {
                     ? "suggested"
                     : "replied";
 
-                  // An agent message is "Vu" if a customer message exists after it
+                  // An agent message is "Vu" if the customer read at a timestamp after this message OR sent a message after it
                   let msgIsSeen = false;
                   if (isAgent) {
                     const msgTime = new Date(msg.created_at).getTime();
-                    msgIsSeen = messages.some(
+                    const hasReplyAfter = messages.some(
                       (m) => m.sender_type === "customer" && new Date(m.created_at).getTime() > msgTime
                     );
+                    const hasReadAfter = customerReadAt ? new Date(customerReadAt).getTime() > msgTime : false;
+                    msgIsSeen = hasReplyAfter || hasReadAfter;
                   }
 
                   return (
