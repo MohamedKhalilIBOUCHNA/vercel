@@ -298,7 +298,7 @@ export default function AIChatWidget() {
             {messages.length > 2 && (
               <div className="mb-2">
                 <Link
-                  href="/support/tickets/new"
+                  href={`/support/tickets/new?sessionId=${sessionId}`}
                   className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-secondary/30 px-3 py-2 text-xs font-medium text-muted-foreground transition-all hover:bg-secondary hover:text-foreground hover:border-primary/20"
                 >
                   <Ticket className="h-3.5 w-3.5" />

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ChevronRight,
   Upload,
@@ -132,6 +132,8 @@ const sampleTickets = [
 
 export default function NewTicketPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const sessionId = searchParams.get("sessionId");
   const { language } = useLanguage();
   const [subject, setSubject] = useState<string>("");
   const [description, setDescription] = useState<string>("");
@@ -415,6 +417,13 @@ export default function NewTicketPage() {
         .single();
 
       if (ticketError) throw ticketError;
+
+      if (sessionId) {
+        await supabase
+          .from("chat_sessions")
+          .update({ escalated_to_ticket_id: ticket.id })
+          .eq("id", sessionId);
+      }
 
       const { data: profile } = await supabase
         .from("profiles")
