@@ -790,6 +790,15 @@ export default function TicketDetailPage() {
                     ? "suggested"
                     : "replied";
 
+                  // An agent message is "Vu" if a customer message exists after it
+                  let msgIsSeen = false;
+                  if (isAgent) {
+                    const msgTime = new Date(msg.created_at).getTime();
+                    msgIsSeen = messages.some(
+                      (m) => m.sender_type === "customer" && new Date(m.created_at).getTime() > msgTime
+                    );
+                  }
+
                   return (
                     <div key={msg.id} className="group">
                       {/* Message header */}
@@ -824,7 +833,7 @@ export default function TicketDetailPage() {
                             {/* Checkmark indicators for agent messages */}
                             {isAgent && (
                               <div className="flex items-center gap-1 ml-2">
-                                {isSeen ? (
+                                {msgIsSeen ? (
                                   <span className="flex items-center gap-1 text-[11px] text-sky-400 font-medium">
                                     <CheckCheck className="h-4 w-4 text-sky-400" /> Vu
                                   </span>

@@ -189,16 +189,19 @@ export default function TicketsPage() {
 
     channel
       .on("broadcast", { event: "typing" }, (payload) => {
+        console.log("[Realtime] Received typing event:", payload);
         if (payload.payload?.senderId !== currentUser?.id) {
           setIsOtherTyping(payload.payload?.isTyping || false);
         }
       })
       .on("broadcast", { event: "seen" }, (payload) => {
+        console.log("[Realtime] Received seen event:", payload);
         if (payload.payload?.readerId !== currentUser?.id) {
           setIsSeen(true);
         }
       })
       .subscribe((status) => {
+        console.log("[Realtime] Channel status:", status);
         if (status === "SUBSCRIBED") {
           // Tell the other side we're looking at the conversation
           channel.send({
@@ -467,9 +470,20 @@ export default function TicketsPage() {
             </p>
           </div>
 
-          {activeTicket.messages.map((msg: any) => (
-            <TicketMessage key={msg.id} message={msg} isAgent={msg.sender_type === "agent" || msg.sender_type === "ai"} isSeen={isSeen} />
-          ))}
+          {activeTicket.messages.map((msg: any, idx: number) => {
+            const isAgentMsg = msg.sender_type === "agent" || msg.sender_type === "ai";
+            // A customer message is "Vu" if there is ANY agent message sent after it
+            let msgIsSeen = false;
+            if (!isAgentMsg) {
+              const msgTime = new Date(msg.created_at).getTime();
+              msgIsSeen = activeTicket.messages.some(
+                (m: any) => (m.sender_type === "agent" || m.sender_type === "ai") && new Date(m.created_at).getTime() > msgTime
+              );
+            }
+            return (
+              <TicketMessage key={msg.id} message={msg} isAgent={isAgentMsg} isSeen={msgIsSeen} />
+            );
+          })}
 
           {/* Typing Indicator */}
           {isOtherTyping && (
