@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { Search, BookOpen, MessageCircleQuestion, Ticket, BarChart3, HelpCircle } from "lucide-react";
+import { BookOpen, MessageCircleQuestion, Ticket, HelpCircle } from "lucide-react";
 import AIChatWidget from "@/components/ai-chat-widget";
+import NavAuthButton from "@/components/nav-auth-button";
 
 const navLinks = [
   { href: "/support", label: "Home", icon: HelpCircle },
@@ -48,7 +49,7 @@ export default function PublicSupportLayout({
             ))}
           </nav>
 
-          {/* Right side */}
+          {/* Right side — Submit Ticket + Auth */}
           <div className="flex items-center gap-2">
             <Link
               href="/support/tickets/new"
@@ -57,6 +58,8 @@ export default function PublicSupportLayout({
               <Ticket className="h-4 w-4" />
               Submit Ticket
             </Link>
+            {/* Sign In / Sign Out dynamique */}
+            <NavAuthButton />
           </div>
         </div>
 
@@ -65,8 +68,8 @@ export default function PublicSupportLayout({
           {navLinks.map((link) => (
             <Link
               key={link.href}
-              href={link.href}
               className="flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:bg-secondary"
+              href={link.href}
             >
               <link.icon className="h-3.5 w-3.5" />
               {link.label}
@@ -82,7 +85,6 @@ export default function PublicSupportLayout({
       <footer className="border-t border-border bg-card/50">
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
           <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-            {/* suppression de warning uniquement sur le paragraphe dynamic date */}
             <p className="text-sm text-muted-foreground" suppressHydrationWarning>
               © {new Date().getFullYear()} Rkicy Technology — mydgx.ma
             </p>

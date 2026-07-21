@@ -17,8 +17,13 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse
   }
 
+  let supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (supabaseUrl && !supabaseUrl.startsWith('http')) {
+    supabaseUrl = `https://${supabaseUrl}`;
+  }
+
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    supabaseUrl!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     {
       cookies: {
@@ -70,19 +75,28 @@ export async function updateSession(request: NextRequest) {
 
   const path = request.nextUrl.pathname
 
-  // 1. Customer Tickets route protection
+  // 1. Allow login and auth callbacks without redirection
+  if (path === '/login' || path.startsWith('/auth') || path.startsWith('/api/auth')) {
+    // If user is already logged in and tries to access /login, redirect to /support
+    if (user && path === '/login') {
+      const url = request.nextUrl.clone()
+      url.pathname = '/support'
+      return NextResponse.redirect(url)
+    }
+    return supabaseResponse
+  }
+
+  // 2. Customer Tickets route protection (requires authentication)
   if (path.startsWith('/support/tickets')) {
-    // Ticket submission or ticket list require login
     if (!user) {
       const url = request.nextUrl.clone()
       url.pathname = '/login'
-      // Save current path to redirect back after login
       url.searchParams.set('redirectedFrom', path)
       return NextResponse.redirect(url)
     }
   }
 
-  // 2. Admin Dashboard route protection (Agents & Admins only)
+  // 3. Admin Dashboard route protection (Agents & Admins only)
   if (path.startsWith('/dashboard')) {
     if (!user) {
       const url = request.nextUrl.clone()
@@ -107,5 +121,5 @@ export async function updateSession(request: NextRequest) {
     }
   }
 
-  return supabaseResponse
+  return supabaseResponse;
 }
