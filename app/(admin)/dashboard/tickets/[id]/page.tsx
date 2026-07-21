@@ -437,7 +437,6 @@ export default function TicketDetailPage() {
   async function handleSendReply() {
     if (!replyText.trim() || !ticket) return;
     setSending(true);
-    setIsSeen(false); // Reset seen for new outgoing message
 
     const supabase = createClient();
     const { error } = await supabase.from("ticket_messages").insert({
