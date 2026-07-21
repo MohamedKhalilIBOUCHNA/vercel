@@ -196,6 +196,8 @@ export default function TicketDetailPage() {
   const [isCustomerTyping, setIsCustomerTyping] = useState(false);
   const [isSeen, setIsSeen] = useState(false);
 
+  const pollingRef = useRef<any>(null);
+  const lastMsgCountRef = useRef<number>(0);
   const typingTimeoutRef = useRef<any>(null);
   const channelRef = useRef<any>(null);
 
@@ -211,46 +213,17 @@ export default function TicketDetailPage() {
     }
   }, [ticketId]);
 
-  // Realtime subscription for admin
+  // Polling + Broadcast channel for admin
   useEffect(() => {
     if (!ticketId || !currentUserId) return;
     const supabase = createClient();
 
+    // ── Broadcast channel for typing + seen ──
     const channel = supabase.channel(`room-ticket-${ticketId}`, {
       config: { broadcast: { self: false } },
     });
 
     channel
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "ticket_messages",
-          filter: `ticket_id=eq.${ticketId}`,
-        },
-        async (payload) => {
-          const newMsg = payload.new;
-          // Fetch sender details if needed
-          const { data: pData } = await supabase
-            .from("profiles")
-            .select("full_name, role")
-            .eq("id", newMsg.sender_id || "")
-            .single();
-
-          const formatted = {
-            ...newMsg,
-            sender: pData || null,
-          };
-
-          setMessages((prev) => {
-            if (prev.some((m) => m.id === formatted.id)) return prev;
-            return [...prev, formatted as TicketMessage];
-          });
-          setIsCustomerTyping(false);
-          setIsSeen(true);
-        }
-      )
       .on("broadcast", { event: "typing" }, (payload) => {
         if (payload.payload?.senderId !== currentUserId) {
           setIsCustomerTyping(payload.payload?.isTyping || false);
@@ -273,7 +246,36 @@ export default function TicketDetailPage() {
 
     channelRef.current = channel;
 
+    // ── Polling every 3s for new messages ──
+    async function pollMessages() {
+      const { data } = await supabase
+        .from("ticket_messages")
+        .select(
+          `*, sender:profiles!ticket_messages_sender_id_fkey(full_name, role)`
+        )
+        .eq("ticket_id", ticketId)
+        .order("created_at", { ascending: true });
+
+      if (data && data.length !== lastMsgCountRef.current) {
+        lastMsgCountRef.current = data.length;
+        const formattedMsgs = data.map((m: any) => ({
+          ...m,
+          sender: Array.isArray(m.sender) ? m.sender[0] : m.sender,
+        }));
+        setMessages(formattedMsgs as TicketMessage[]);
+        // New message from customer → stop typing indicator
+        const lastMsg = data[data.length - 1];
+        if (lastMsg && lastMsg.sender_type === "customer") {
+          setIsCustomerTyping(false);
+        }
+      }
+    }
+
+    pollMessages();
+    pollingRef.current = setInterval(pollMessages, 3000);
+
     return () => {
+      clearInterval(pollingRef.current);
       supabase.removeChannel(channel);
       channelRef.current = null;
     };
@@ -376,6 +378,7 @@ export default function TicketDetailPage() {
         ...m,
         sender: Array.isArray(m.sender) ? m.sender[0] : m.sender,
       }));
+      lastMsgCountRef.current = formattedMsgs.length;
       setMessages(formattedMsgs as TicketMessage[]);
     }
 
@@ -406,6 +409,7 @@ export default function TicketDetailPage() {
   async function handleSendReply() {
     if (!replyText.trim() || !ticket) return;
     setSending(true);
+    setIsSeen(false); // Reset seen for new outgoing message
 
     const supabase = createClient();
     const { error } = await supabase.from("ticket_messages").insert({
@@ -417,6 +421,12 @@ export default function TicketDetailPage() {
 
     if (!error) {
       setReplyText("");
+      // Stop typing broadcast
+      channelRef.current?.send({
+        type: "broadcast",
+        event: "typing",
+        payload: { isTyping: false, senderId: currentUserId },
+      });
       // Refresh messages list
       const { data } = await supabase
         .from("ticket_messages")
@@ -425,7 +435,10 @@ export default function TicketDetailPage() {
         )
         .eq("ticket_id", ticketId)
         .order("created_at", { ascending: true });
-      if (data) setMessages(data as TicketMessage[]);
+      if (data) {
+        lastMsgCountRef.current = data.length;
+        setMessages(data as TicketMessage[]);
+      }
     }
     setSending(false);
     // Reload ticket details

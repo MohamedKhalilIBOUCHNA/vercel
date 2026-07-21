@@ -168,41 +168,26 @@ export default function TicketsPage() {
 
   const typingTimeoutRef = useRef<any>(null);
   const channelRef = useRef<any>(null);
+  const pollingRef = useRef<any>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const lastMsgCountRef = useRef<number>(0);
 
-  // Realtime channel subscription when a ticket is selected
+  // Auto scroll to bottom when new messages arrive
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [tickets, selectedTicket]);
+
+  // Polling + Broadcast channel when a ticket is selected
   useEffect(() => {
     if (!selectedTicket || !currentUser) return;
     const supabase = createClient();
 
+    // ── Broadcast channel for typing + seen (works instantly) ──
     const channel = supabase.channel(`room-ticket-${selectedTicket}`, {
       config: { broadcast: { self: false } },
     });
 
     channel
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "ticket_messages",
-          filter: `ticket_id=eq.${selectedTicket}`,
-        },
-        (payload) => {
-          const newMsg = payload.new;
-          setTickets((prev) =>
-            prev.map((t) => {
-              if (t.id === selectedTicket) {
-                const exists = t.messages.some((m: any) => m.id === newMsg.id);
-                if (exists) return t;
-                return { ...t, messages: [...t.messages, newMsg] };
-              }
-              return t;
-            })
-          );
-          setIsOtherTyping(false);
-          setIsSeen(true);
-        }
-      )
       .on("broadcast", { event: "typing" }, (payload) => {
         if (payload.payload?.senderId !== currentUser?.id) {
           setIsOtherTyping(payload.payload?.isTyping || false);
@@ -215,6 +200,7 @@ export default function TicketsPage() {
       })
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
+          // Tell the other side we're looking at the conversation
           channel.send({
             type: "broadcast",
             event: "seen",
@@ -225,7 +211,35 @@ export default function TicketsPage() {
 
     channelRef.current = channel;
 
+    // ── Polling every 3s for new messages (reliable fallback) ──
+    async function pollMessages() {
+      const { data } = await supabase
+        .from("ticket_messages")
+        .select("*")
+        .eq("ticket_id", selectedTicket)
+        .order("created_at", { ascending: true });
+
+      if (data && data.length !== lastMsgCountRef.current) {
+        lastMsgCountRef.current = data.length;
+        setTickets((prev) =>
+          prev.map((t) =>
+            t.id === selectedTicket ? { ...t, messages: data } : t
+          )
+        );
+        // New message from agent → stop typing indicator
+        const lastMsg = data[data.length - 1];
+        if (lastMsg && lastMsg.sender_type !== "customer") {
+          setIsOtherTyping(false);
+        }
+      }
+    }
+
+    // Initial poll
+    pollMessages();
+    pollingRef.current = setInterval(pollMessages, 3000);
+
     return () => {
+      clearInterval(pollingRef.current);
       supabase.removeChannel(channel);
       channelRef.current = null;
     };
@@ -318,6 +332,7 @@ export default function TicketsPage() {
   const handleSendReply = async () => {
     if (!replyText.trim() || !selectedTicket || !currentUser) return;
     setSendingReply(true);
+    setIsSeen(false); // Reset seen for new outgoing message
     const supabase = createClient();
     const { error } = await supabase
       .from("ticket_messages")
@@ -332,13 +347,23 @@ export default function TicketsPage() {
       console.error("Error sending reply:", error);
     } else {
       setReplyText("");
+      // Stop typing broadcast
+      channelRef.current?.send({
+        type: "broadcast",
+        event: "typing",
+        payload: { isTyping: false, senderId: currentUser.id },
+      });
+      // Immediately fetch updated messages
       const { data: newMsgs } = await supabase
         .from("ticket_messages")
         .select("*")
         .eq("ticket_id", selectedTicket)
         .order("created_at", { ascending: true });
       
-      setTickets(prev => prev.map(t => t.id === selectedTicket ? { ...t, messages: newMsgs || [] } : t));
+      if (newMsgs) {
+        lastMsgCountRef.current = newMsgs.length;
+        setTickets(prev => prev.map(t => t.id === selectedTicket ? { ...t, messages: newMsgs } : t));
+      }
     }
     setSendingReply(false);
   };
@@ -457,6 +482,7 @@ export default function TicketsPage() {
               <span className="font-medium">Un agent de support est en train d'écrire...</span>
             </div>
           )}
+          <div ref={messagesEndRef} />
         </div>
 
         {/* Reply box */}
