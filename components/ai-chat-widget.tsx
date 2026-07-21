@@ -51,15 +51,37 @@ export default function AIChatWidget() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
 
   useEffect(() => {
-    if (isOpen && inputRef.current) {
-      inputRef.current.focus();
+    if (isOpen) {
+      if (inputRef.current) {
+        inputRef.current.focus();
+      }
+      
+      // Fetch history if messages are empty
+      if (messages.length === 0 && !isLoadingHistory) {
+        setIsLoadingHistory(true);
+        fetch(`/api/chat/sessions/${sessionId}/messages`)
+          .then((res) => res.json())
+          .then((data) => {
+            if (Array.isArray(data) && data.length > 0) {
+              setMessages(data.map((msg: any) => ({
+                role: msg.role,
+                content: msg.content,
+                timestamp: new Date(msg.created_at)
+              })));
+            }
+          })
+          .catch((err) => console.error("Failed to load chat history", err))
+          .finally(() => setIsLoadingHistory(false));
+      }
     }
-  }, [isOpen]);
+  }, [isOpen, sessionId]);
 
   const sendMessage = async (text: string) => {
     if (!text.trim()) return;

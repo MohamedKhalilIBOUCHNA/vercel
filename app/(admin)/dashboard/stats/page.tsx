@@ -15,6 +15,7 @@ import {
   ExternalLink,
   ChevronDown,
   X,
+  MessageCircle,
 } from "lucide-react";
 import {
   LineChart,
@@ -73,6 +74,7 @@ export default function AdminStatsPage() {
   const [ticketVolumeData, setTicketVolumeData] = useState<any[]>([]);
   const [categoryData, setCategoryData] = useState<any[]>([]);
   const [escalatedSessions, setEscalatedSessions] = useState<EscalatedSession[]>([]);
+  const [allSessions, setAllSessions] = useState<EscalatedSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedSession, setSelectedSession] = useState<EscalatedSession | null>(null);
 
@@ -197,7 +199,7 @@ export default function AdminStatsPage() {
       resolved: d.resolved,
     }));
 
-    // 6. Fetch escalated Chat sessions
+    // 6. Fetch Chat sessions
     const { data: sessions } = await supabase
       .from("chat_sessions")
       .select(`
@@ -208,10 +210,9 @@ export default function AdminStatsPage() {
         user:profiles(full_name),
         chat_messages(role, content, created_at)
       `)
-      .not("escalated_to_ticket_id", "is", null)
       .order("started_at", { ascending: false });
 
-    // Format escalated sessions
+    // Format sessions
     const formattedSessions = (sessions || []).map((s: any) => ({
       ...s,
       chat_messages: (s.chat_messages || []).sort(
@@ -228,7 +229,8 @@ export default function AdminStatsPage() {
     });
     setTicketVolumeData(finalTicketVolume);
     setCategoryData(catChartData.length > 0 ? catChartData : []);
-    setEscalatedSessions(formattedSessions);
+    setAllSessions(formattedSessions);
+    setEscalatedSessions(formattedSessions.filter((s) => s.ticket !== null));
     setLoading(false);
   }
 
@@ -360,15 +362,71 @@ export default function AdminStatsPage() {
         </div>
       </div>
 
-      {/* ════════ Escalated Chat Sessions (Étape 6.2) ════════ */}
-      <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
-        <div className="flex items-center gap-2 mb-4">
-          <AlertTriangle className="h-5 w-5 text-amber-500" />
-          <h3 className="text-lg font-semibold text-foreground">
-            Chatbot IA — Questions non résolues (Escaladées)
-          </h3>
-        </div>
-        <p className="text-sm text-muted-foreground mb-6">
+      {/* ALL CHATS SECTION */}
+      <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-sm mt-8">
+        <h2 className="text-xl font-bold text-white mb-2 flex items-center gap-2">
+          <MessageCircle className="w-5 h-5 text-amber-500" />
+          Toutes les conversations du Chatbot
+        </h2>
+        <p className="text-sm text-slate-400 mb-6">
+          Historique de toutes les sessions de chat avec l'IA.
+        </p>
+
+        {allSessions.length === 0 ? (
+          <div className="text-center py-12 border-2 border-dashed border-slate-800 rounded-lg">
+            <MessageSquare className="w-8 h-8 text-slate-600 mx-auto mb-3" />
+            <p className="text-slate-400">Aucune session pour le moment.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {allSessions.map((session) => (
+              <div
+                key={session.id}
+                className="p-4 border border-slate-800 rounded-lg hover:border-slate-700 hover:bg-slate-800/50 transition-colors cursor-pointer"
+                onClick={() => setSelectedSession(session)}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center">
+                      <Users className="w-4 h-4 text-slate-400" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-slate-200">
+                        {Array.isArray(session.user) 
+                          ? session.user[0]?.full_name 
+                          : session.user?.full_name || "Visiteur"}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {new Date(session.started_at).toLocaleString("fr-FR")}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-slate-950 p-3 rounded-md border border-slate-800 h-24 overflow-hidden relative">
+                  <div className="absolute inset-0 bg-gradient-to-b from-transparent to-slate-950 pointer-events-none" />
+                  {session.chat_messages.slice(0, 2).map((msg, i) => (
+                    <div key={i} className="mb-2">
+                      <span className={`text-xs font-semibold mr-2 ${msg.role === "user" ? "text-indigo-400" : "text-amber-400"}`}>
+                        {msg.role === "user" ? "User:" : "IA:"}
+                      </span>
+                      <span className="text-xs text-slate-300 line-clamp-1">{msg.content}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* ESCALATED CHATS SECTION */}
+      <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-sm mt-8">
+        <h2 className="text-xl font-bold text-white mb-2 flex items-center gap-2">
+          <AlertTriangle className="w-5 h-5 text-amber-500" />
+          Chatbot IA — Questions non résolues (Escaladées)
+        </h2>
+        <p className="text-sm text-slate-400 mb-6">
           Conversations où le chatbot IA n'a pas pu aider l'utilisateur et a dû créer un ticket.
         </p>
 

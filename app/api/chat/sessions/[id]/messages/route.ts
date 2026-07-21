@@ -4,6 +4,27 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id: sessionId } = await params;
+    const supabase = await createClient();
+    const { data: messages, error } = await supabase
+      .from("chat_messages")
+      .select("role, content, created_at")
+      .eq("session_id", sessionId)
+      .order("created_at", { ascending: true });
+
+    if (error) throw error;
+    return NextResponse.json(messages || []);
+  } catch (error: any) {
+    console.error("Error fetching chat history:", error);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -26,6 +47,15 @@ export async function POST(
     }
     ;
     const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+
+    // Ensure session exists
+    await supabase.from("chat_sessions").upsert({ 
+      id: sessionId,
+      user_id: user?.id || null,
+      visitor_id: user?.id || sessionId 
+    }, { onConflict: "id" });
+
     // Save user message
     const { error: userMessageError } = await supabase
       .from("chat_messages")
@@ -75,7 +105,7 @@ If the user asks a complex question that isn't answered in the context, suggest 
 Never invent pricing or GPU models that are not listed in the context.`;
 
     const chatModel = genAI.getGenerativeModel({
-      model: 'gemini-1.5-flash',
+      model: 'gemini-flash-latest',
       systemInstruction: systemInstruction,
     });
 
