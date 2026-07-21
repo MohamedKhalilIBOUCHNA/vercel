@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useLanguage } from "@/lib/useLanguage";
 import { useTranslatedContent } from "@/hooks/useTranslatedContent";
+import { createClient } from "@/lib/supabase/client";
 
 type TicketStatus = "open" | "in_progress" | "waiting_on_customer" | "resolved" | "closed";
 
@@ -34,99 +35,23 @@ const priorityConfig: Record<string, { label: string; color: string }> = {
   urgent: { label: "Urgent", color: "text-red-400" },
 };
 
-// Sample tickets
-const sampleTickets = [
-  {
-    id: "t1",
-    ticketNumber: "TK-1042",
-    subject: "Cannot access DGX A100 node after credit top-up",
-    status: "in_progress" as TicketStatus,
-    priority: "high",
-    category: "GPU & Infrastructure",
-    createdAt: "2026-07-12T10:30:00Z",
-    updatedAt: "2026-07-13T14:20:00Z",
-    messages: [
-      {
-        id: "m1",
-        senderType: "customer",
-        message: "I topped up my account with 5000 MAD this morning but my DGX A100 instance is still showing as suspended. Can you check?",
-        createdAt: "2026-07-12T10:30:00Z",
-      },
-      {
-        id: "m2",
-        senderType: "agent",
-        message: "Hi! Thanks for reaching out. I can see the payment was received. It looks like there's a provisioning delay on node dgx-a100-03. I'm escalating to the infra team and will update you within 2 hours.",
-        createdAt: "2026-07-12T11:15:00Z",
-      },
-      {
-        id: "m3",
-        senderType: "agent",
-        message: "Update: The node has been reprovisioned and your instance should be accessible now. Please try connecting via SSH and let me know if it works.",
-        createdAt: "2026-07-13T14:20:00Z",
-      },
-    ],
-  },
-  {
-    id: "t2",
-    ticketNumber: "TK-1038",
-    subject: "Request for invoice with ICE and RC details",
-    status: "resolved" as TicketStatus,
-    priority: "medium",
-    category: "Billing & Account",
-    createdAt: "2026-07-10T09:00:00Z",
-    updatedAt: "2026-07-11T16:00:00Z",
-    messages: [
-      {
-        id: "m4",
-        senderType: "customer",
-        message: "I need a formal invoice with our company ICE and RC numbers for our accounting department. Company: TechCorp SARL, ICE: 002145678000045, RC: 123456.",
-        createdAt: "2026-07-10T09:00:00Z",
-      },
-      {
-        id: "m5",
-        senderType: "agent",
-        message: "Done! The updated invoice has been generated and sent to your email. You can also download it from your account dashboard under Billing > Invoices.",
-        createdAt: "2026-07-11T16:00:00Z",
-      },
-    ],
-  },
-  {
-    id: "t3",
-    ticketNumber: "TK-1045",
-    subject: "Docker container fails to start with GPU access",
-    status: "open" as TicketStatus,
-    priority: "urgent",
-    category: "GPU & Infrastructure",
-    createdAt: "2026-07-14T08:00:00Z",
-    updatedAt: "2026-07-14T08:00:00Z",
-    messages: [
-      {
-        id: "m6",
-        senderType: "customer",
-        message: "Getting error: 'docker: Error response from daemon: could not select device driver \"\" with capabilities: [[gpu]].' when running docker run --gpus all. This was working yesterday.",
-        createdAt: "2026-07-14T08:00:00Z",
-      },
-    ],
-  },
-];
-
 // Composant pour afficher un ticket traduit
-function TicketItem({ ticket, onClick }: { ticket: typeof sampleTickets[0]; onClick: () => void }) {
+function TicketItem({ ticket, onClick }: { ticket: any; onClick: () => void }) {
   const { language } = useLanguage();
-  const sc = statusConfig[ticket.status];
-  const pc = priorityConfig[ticket.priority];
-  const messageCount = ticket.messages.length;
+  const sc = statusConfig[ticket.status as TicketStatus] || statusConfig.open;
+  const pc = priorityConfig[ticket.priority] || priorityConfig.medium;
+  const messageCount = ticket.messages?.length || 0;
 
   // Traductions dynamiques
   const { translatedText: translatedSubject, isTranslating: translatingSubject } = useTranslatedContent(ticket.subject);
-  const { translatedText: translatedCategory, isTranslating: translatingCategory } = useTranslatedContent(ticket.category);
+  const { translatedText: translatedCategory, isTranslating: translatingCategory } = useTranslatedContent(ticket.category || "");
   const { translatedText: translatedStatus, isTranslating: translatingStatus } = useTranslatedContent(sc.label);
   const { translatedText: translatedPriority, isTranslating: translatingPriority } = useTranslatedContent(pc.label);
   const { translatedText: translatedMessages, isTranslating: translatingMessages } = useTranslatedContent(messageCount > 1 ? "messages" : "message");
   const { translatedText: translatedUpdated, isTranslating: translatingUpdated } = useTranslatedContent("Updated");
 
   const displaySubject = language === "fr" ? translatedSubject : ticket.subject;
-  const displayCategory = language === "fr" ? translatedCategory : ticket.category;
+  const displayCategory = language === "fr" ? translatedCategory : (ticket.category || "");
   const displayStatus = language === "fr" ? translatedStatus : sc.label;
   const displayPriority = language === "fr" ? translatedPriority : pc.label;
   const displayMessages = language === "fr" ? translatedMessages : (messageCount > 1 ? "messages" : "message");
@@ -141,9 +66,9 @@ function TicketItem({ ticket, onClick }: { ticket: typeof sampleTickets[0]; onCl
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 mb-1.5">
             <span className="font-mono text-xs text-muted-foreground">
-              {ticket.ticketNumber}
+              TK-{ticket.ticket_number}
             </span>
-            <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${sc.bg} ${sc.color}`}>
+            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-medium ${sc.bg} ${sc.color}`}>
               {translatingStatus && language === "fr" ? "..." : displayStatus}
             </span>
             <span className={`text-[10px] font-medium ${pc.color}`}>
@@ -161,7 +86,7 @@ function TicketItem({ ticket, onClick }: { ticket: typeof sampleTickets[0]; onCl
             </span>
             <span className="flex items-center gap-1">
               <Clock className="h-3 w-3" />
-              {translatingUpdated && language === "fr" ? "..." : displayUpdated} {new Date(ticket.updatedAt).toLocaleDateString()}
+              {translatingUpdated && language === "fr" ? "..." : displayUpdated} {new Date(ticket.updated_at).toLocaleDateString()}
             </span>
           </div>
         </div>
@@ -172,7 +97,7 @@ function TicketItem({ ticket, onClick }: { ticket: typeof sampleTickets[0]; onCl
 }
 
 // Composant pour afficher les messages d'un ticket
-function TicketMessage({ message, isAgent }: { message: typeof sampleTickets[0]['messages'][0]; isAgent: boolean }) {
+function TicketMessage({ message, isAgent }: { message: any; isAgent: boolean }) {
   const { language } = useLanguage();
   const { translatedText: translatedMessage, isTranslating: translatingMessage } = useTranslatedContent(message.message);
   const { translatedText: translatedSender, isTranslating: translatingSender } = useTranslatedContent(isAgent ? "Support Agent" : "You");
@@ -200,7 +125,7 @@ function TicketMessage({ message, isAgent }: { message: typeof sampleTickets[0][
           {translatingSender && language === "fr" ? "..." : displaySender}
         </span>
         <span className="text-xs text-muted-foreground">
-          {new Date(message.createdAt).toLocaleString()}
+          {new Date(message.created_at).toLocaleString()}
         </span>
       </div>
       <p className="text-sm text-muted-foreground leading-relaxed pl-9">
@@ -215,7 +140,10 @@ export default function TicketsPage() {
   const [selectedTicket, setSelectedTicket] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [replyText, setReplyText] = useState("");
+  const [tickets, setTickets] = useState<any[]>([]);
+  const [currentUser, setCurrentUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [sendingReply, setSendingReply] = useState(false);
 
   // Traductions UI
   const { translatedText: translatedBackToTickets, isTranslating: translatingBackToTickets } = useTranslatedContent("Back to tickets");
@@ -241,16 +169,76 @@ export default function TicketsPage() {
   const { translatedText: translatedResolved, isTranslating: translatingResolved } = useTranslatedContent("Resolved");
   const { translatedText: translatedClosed, isTranslating: translatingClosed } = useTranslatedContent("Closed");
 
+  async function loadTickets() {
+    setLoading(true);
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+    setCurrentUser(user);
+
+    const { data, error } = await supabase
+      .from("tickets")
+      .select(`
+        *,
+        messages:ticket_messages(*)
+      `)
+      .eq("created_by", user.id)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error("Error loading tickets:", error);
+    } else {
+      const formatted = (data || []).map((t: any) => ({
+        ...t,
+        messages: (t.messages || []).sort(
+          (a: any, b: any) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+        )
+      }));
+      setTickets(formatted);
+    }
+    setLoading(false);
+  }
+
   useEffect(() => {
-    // Simuler le chargement
-    setTimeout(() => setLoading(false), 500);
+    loadTickets();
   }, []);
 
-  const filteredTickets = sampleTickets.filter(
+  const handleSendReply = async () => {
+    if (!replyText.trim() || !selectedTicket || !currentUser) return;
+    setSendingReply(true);
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("ticket_messages")
+      .insert({
+        ticket_id: selectedTicket,
+        sender_id: currentUser.id,
+        sender_type: "customer",
+        message: replyText.trim(),
+      });
+
+    if (error) {
+      console.error("Error sending reply:", error);
+    } else {
+      setReplyText("");
+      const { data: newMsgs } = await supabase
+        .from("ticket_messages")
+        .select("*")
+        .eq("ticket_id", selectedTicket)
+        .order("created_at", { ascending: true });
+      
+      setTickets(prev => prev.map(t => t.id === selectedTicket ? { ...t, messages: newMsgs || [] } : t));
+    }
+    setSendingReply(false);
+  };
+
+  const filteredTickets = tickets.filter(
     (t) => statusFilter === "all" || t.status === statusFilter
   );
 
-  const activeTicket = sampleTickets.find((t) => t.id === selectedTicket);
+  const activeTicket = tickets.find((t) => t.id === selectedTicket);
 
   // Helper pour afficher le texte traduit
   const displayText = (translated: string, original: string, isTranslating: boolean): string => {
@@ -284,8 +272,8 @@ export default function TicketsPage() {
 
   // Ticket detail view
   if (activeTicket) {
-    const sc = statusConfig[activeTicket.status];
-    const pc = priorityConfig[activeTicket.priority];
+    const sc = statusConfig[activeTicket.status as TicketStatus] || statusConfig.open;
+    const pc = priorityConfig[activeTicket.priority] || priorityConfig.medium;
 
     return (
       <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
@@ -304,10 +292,10 @@ export default function TicketsPage() {
             <div>
               <div className="flex items-center gap-2 mb-2">
                 <span className="font-mono text-sm text-muted-foreground">
-                  {activeTicket.ticketNumber}
+                  TK-{activeTicket.ticket_number}
                 </span>
                 <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${sc.bg} ${sc.color}`}>
-                  {getTranslatedStatus(activeTicket.status)}
+                  {getTranslatedStatus(activeTicket.status as TicketStatus)}
                 </span>
                 <span className={`text-xs font-medium ${pc.color}`}>
                   {displayText(translatedPriority, "priority", translatingPriority)}
@@ -318,7 +306,7 @@ export default function TicketsPage() {
               </h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 {activeTicket.category} · {displayText(translatedCreated, "Created", translatingCreated)}{" "}
-                {new Date(activeTicket.createdAt).toLocaleDateString()}
+                {new Date(activeTicket.created_at).toLocaleDateString()}
               </p>
               {language === "fr" && (
                 <span className="text-xs text-muted-foreground">🇫🇷 Traduction automatique</span>
@@ -329,8 +317,24 @@ export default function TicketsPage() {
 
         {/* Messages thread */}
         <div className="space-y-4 mb-6">
-          {activeTicket.messages.map((msg) => (
-            <TicketMessage key={msg.id} message={msg} isAgent={msg.senderType === "agent"} />
+          {/* Main ticket description as first message */}
+          <div className="rounded-xl border border-border bg-card mr-4 sm:mr-8 p-4">
+            <div className="flex items-center gap-2 mb-2">
+              <div className="h-7 w-7 rounded-full bg-secondary text-muted-foreground flex items-center justify-center text-xs font-bold">
+                Y
+              </div>
+              <span className="text-sm font-medium text-foreground">You</span>
+              <span className="text-xs text-muted-foreground">
+                {new Date(activeTicket.created_at).toLocaleString()}
+              </span>
+            </div>
+            <p className="text-sm text-muted-foreground leading-relaxed pl-9">
+              {activeTicket.description}
+            </p>
+          </div>
+
+          {activeTicket.messages.map((msg: any) => (
+            <TicketMessage key={msg.id} message={msg} isAgent={msg.sender_type === "agent" || msg.sender_type === "ai"} />
           ))}
         </div>
 
@@ -349,8 +353,16 @@ export default function TicketsPage() {
                 <Paperclip className="h-4 w-4" />
                 {displayText(translatedAttachFile, "Attach file", translatingAttachFile)}
               </button>
-              <button className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 disabled:opacity-50">
-                <Send className="h-4 w-4" />
+              <button
+                onClick={handleSendReply}
+                disabled={sendingReply || !replyText.trim()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 disabled:opacity-50"
+              >
+                {sendingReply ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
                 {displayText(translatedSendReply, "Send Reply", translatingSendReply)}
               </button>
             </div>
