@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   ChevronRight,
   Ticket,
@@ -13,6 +13,8 @@ import {
   Send,
   Paperclip,
   Loader2,
+  Check,
+  CheckCheck,
 } from "lucide-react";
 import { useLanguage } from "@/lib/useLanguage";
 import { useTranslatedContent } from "@/hooks/useTranslatedContent";
@@ -97,7 +99,7 @@ function TicketItem({ ticket, onClick }: { ticket: any; onClick: () => void }) {
 }
 
 // Composant pour afficher les messages d'un ticket
-function TicketMessage({ message, isAgent }: { message: any; isAgent: boolean }) {
+function TicketMessage({ message, isAgent, isSeen }: { message: any; isAgent: boolean; isSeen?: boolean }) {
   const { language } = useLanguage();
   const { translatedText: translatedMessage, isTranslating: translatingMessage } = useTranslatedContent(message.message);
   const { translatedText: translatedSender, isTranslating: translatingSender } = useTranslatedContent(isAgent ? "Support Agent" : "You");
@@ -112,21 +114,38 @@ function TicketMessage({ message, isAgent }: { message: any; isAgent: boolean })
         : "border-border bg-card mr-4 sm:mr-8"
         }`}
     >
-      <div className="flex items-center gap-2 mb-2">
-        <div
-          className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold ${isAgent
-            ? "bg-primary/20 text-primary"
-            : "bg-secondary text-muted-foreground"
-            }`}
-        >
-          {isAgent ? "A" : "Y"}
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <div className="flex items-center gap-2">
+          <div
+            className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold ${isAgent
+              ? "bg-primary/20 text-primary"
+              : "bg-secondary text-muted-foreground"
+              }`}
+          >
+            {isAgent ? "A" : "Y"}
+          </div>
+          <span className="text-sm font-medium text-foreground">
+            {translatingSender && language === "fr" ? "..." : displaySender}
+          </span>
+          <span className="text-xs text-muted-foreground">
+            {new Date(message.created_at).toLocaleString()}
+          </span>
         </div>
-        <span className="text-sm font-medium text-foreground">
-          {translatingSender && language === "fr" ? "..." : displaySender}
-        </span>
-        <span className="text-xs text-muted-foreground">
-          {new Date(message.created_at).toLocaleString()}
-        </span>
+
+        {/* Realtime Checkmark indicator for customer messages */}
+        {!isAgent && (
+          <div className="flex items-center gap-1">
+            {isSeen ? (
+              <span className="flex items-center gap-1 text-[11px] text-sky-400 font-medium">
+                <CheckCheck className="h-4 w-4 text-sky-400" /> Vu
+              </span>
+            ) : (
+              <span className="flex items-center gap-1 text-[11px] text-muted-foreground/60">
+                <Check className="h-4 w-4" /> Envoyé
+              </span>
+            )}
+          </div>
+        )}
       </div>
       <p className="text-sm text-muted-foreground leading-relaxed pl-9">
         {translatingMessage && language === "fr" ? "Traduction..." : displayMessage}
@@ -144,6 +163,96 @@ export default function TicketsPage() {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [sendingReply, setSendingReply] = useState(false);
+  const [isOtherTyping, setIsOtherTyping] = useState(false);
+  const [isSeen, setIsSeen] = useState(false);
+
+  const typingTimeoutRef = useRef<any>(null);
+  const channelRef = useRef<any>(null);
+
+  // Realtime channel subscription when a ticket is selected
+  useEffect(() => {
+    if (!selectedTicket || !currentUser) return;
+    const supabase = createClient();
+
+    const channel = supabase.channel(`room-ticket-${selectedTicket}`, {
+      config: { broadcast: { self: false } },
+    });
+
+    channel
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "ticket_messages",
+          filter: `ticket_id=eq.${selectedTicket}`,
+        },
+        (payload) => {
+          const newMsg = payload.new;
+          setTickets((prev) =>
+            prev.map((t) => {
+              if (t.id === selectedTicket) {
+                const exists = t.messages.some((m: any) => m.id === newMsg.id);
+                if (exists) return t;
+                return { ...t, messages: [...t.messages, newMsg] };
+              }
+              return t;
+            })
+          );
+          setIsOtherTyping(false);
+          setIsSeen(true);
+        }
+      )
+      .on("broadcast", { event: "typing" }, (payload) => {
+        if (payload.payload?.senderId !== currentUser?.id) {
+          setIsOtherTyping(payload.payload?.isTyping || false);
+        }
+      })
+      .on("broadcast", { event: "seen" }, (payload) => {
+        if (payload.payload?.readerId !== currentUser?.id) {
+          setIsSeen(true);
+        }
+      })
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          channel.send({
+            type: "broadcast",
+            event: "seen",
+            payload: { readerId: currentUser?.id, timestamp: new Date().toISOString() },
+          });
+        }
+      });
+
+    channelRef.current = channel;
+
+    return () => {
+      supabase.removeChannel(channel);
+      channelRef.current = null;
+    };
+  }, [selectedTicket, currentUser]);
+
+  const handleReplyChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    setReplyText(val);
+
+    if (channelRef.current && currentUser) {
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+
+      channelRef.current.send({
+        type: "broadcast",
+        event: "typing",
+        payload: { isTyping: true, senderId: currentUser.id },
+      });
+
+      typingTimeoutRef.current = setTimeout(() => {
+        channelRef.current?.send({
+          type: "broadcast",
+          event: "typing",
+          payload: { isTyping: false, senderId: currentUser.id },
+        });
+      }, 2000);
+    }
+  };
 
   // Traductions UI
   const { translatedText: translatedBackToTickets, isTranslating: translatingBackToTickets } = useTranslatedContent("Back to tickets");
@@ -334,8 +443,20 @@ export default function TicketsPage() {
           </div>
 
           {activeTicket.messages.map((msg: any) => (
-            <TicketMessage key={msg.id} message={msg} isAgent={msg.sender_type === "agent" || msg.sender_type === "ai"} />
+            <TicketMessage key={msg.id} message={msg} isAgent={msg.sender_type === "agent" || msg.sender_type === "ai"} isSeen={isSeen} />
           ))}
+
+          {/* Typing Indicator */}
+          {isOtherTyping && (
+            <div className="flex items-center gap-2 p-3 text-xs text-primary bg-primary/10 rounded-xl border border-primary/20 animate-pulse ml-4 sm:ml-8">
+              <div className="flex gap-1 items-center">
+                <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" />
+                <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce delay-100" />
+                <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce delay-200" />
+              </div>
+              <span className="font-medium">Un agent de support est en train d'écrire...</span>
+            </div>
+          )}
         </div>
 
         {/* Reply box */}
@@ -343,7 +464,7 @@ export default function TicketsPage() {
           <div className="rounded-xl border border-border bg-card p-4">
             <textarea
               value={replyText}
-              onChange={(e) => setReplyText(e.target.value)}
+              onChange={handleReplyChange}
               placeholder={displayText(translatedTypeReply, "Type your reply...", translatingTypeReply)}
               rows={3}
               className="w-full rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary/50 transition-all resize-y mb-3"

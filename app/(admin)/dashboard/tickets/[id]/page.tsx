@@ -25,6 +25,8 @@ import {
   Plus,
   X,
   Trash2,
+  Check,
+  CheckCheck,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -190,6 +192,13 @@ export default function TicketDetailPage() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  // Realtime & Presence states
+  const [isCustomerTyping, setIsCustomerTyping] = useState(false);
+  const [isSeen, setIsSeen] = useState(false);
+
+  const typingTimeoutRef = useRef<any>(null);
+  const channelRef = useRef<any>(null);
+
   // ── Fetch all data ────────────────────────────────────────────────────────
   useEffect(() => {
     fetchAll();
@@ -201,6 +210,97 @@ export default function TicketDetailPage() {
       setTags(["GPU", "Support"]); // Default tags
     }
   }, [ticketId]);
+
+  // Realtime subscription for admin
+  useEffect(() => {
+    if (!ticketId || !currentUserId) return;
+    const supabase = createClient();
+
+    const channel = supabase.channel(`room-ticket-${ticketId}`, {
+      config: { broadcast: { self: false } },
+    });
+
+    channel
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "ticket_messages",
+          filter: `ticket_id=eq.${ticketId}`,
+        },
+        async (payload) => {
+          const newMsg = payload.new;
+          // Fetch sender details if needed
+          const { data: pData } = await supabase
+            .from("profiles")
+            .select("full_name, role")
+            .eq("id", newMsg.sender_id || "")
+            .single();
+
+          const formatted = {
+            ...newMsg,
+            sender: pData || null,
+          };
+
+          setMessages((prev) => {
+            if (prev.some((m) => m.id === formatted.id)) return prev;
+            return [...prev, formatted as TicketMessage];
+          });
+          setIsCustomerTyping(false);
+          setIsSeen(true);
+        }
+      )
+      .on("broadcast", { event: "typing" }, (payload) => {
+        if (payload.payload?.senderId !== currentUserId) {
+          setIsCustomerTyping(payload.payload?.isTyping || false);
+        }
+      })
+      .on("broadcast", { event: "seen" }, (payload) => {
+        if (payload.payload?.readerId !== currentUserId) {
+          setIsSeen(true);
+        }
+      })
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          channel.send({
+            type: "broadcast",
+            event: "seen",
+            payload: { readerId: currentUserId, timestamp: new Date().toISOString() },
+          });
+        }
+      });
+
+    channelRef.current = channel;
+
+    return () => {
+      supabase.removeChannel(channel);
+      channelRef.current = null;
+    };
+  }, [ticketId, currentUserId]);
+
+  const handleAdminTypingChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    setReplyText(val);
+
+    if (channelRef.current && currentUserId) {
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+
+      channelRef.current.send({
+        type: "broadcast",
+        event: "typing",
+        payload: { isTyping: true, senderId: currentUserId },
+      });
+
+      typingTimeoutRef.current = setTimeout(() => {
+        channelRef.current?.send({
+          type: "broadcast",
+          event: "typing",
+          payload: { isTyping: false, senderId: currentUserId },
+        });
+      }, 2000);
+    }
+  };
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -707,6 +807,21 @@ export default function TicketDetailPage() {
                             <span className="text-[10px] text-muted-foreground/60 hidden sm:inline">
                               ({formatFullDate(msg.created_at)})
                             </span>
+
+                            {/* Checkmark indicators for agent messages */}
+                            {isAgent && (
+                              <div className="flex items-center gap-1 ml-2">
+                                {isSeen ? (
+                                  <span className="flex items-center gap-1 text-[11px] text-sky-400 font-medium">
+                                    <CheckCheck className="h-4 w-4 text-sky-400" /> Vu
+                                  </span>
+                                ) : (
+                                  <span className="flex items-center gap-1 text-[11px] text-muted-foreground/60">
+                                    <Check className="h-4 w-4" /> Envoyé
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -718,6 +833,18 @@ export default function TicketDetailPage() {
                     </div>
                   );
                 })}
+
+                {/* Customer Typing Indicator */}
+                {isCustomerTyping && (
+                  <div className="flex items-center gap-2 p-3 text-xs text-teal-400 bg-teal-500/10 rounded-xl border border-teal-500/20 animate-pulse ml-12">
+                    <div className="flex gap-1 items-center">
+                      <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-bounce" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-bounce delay-100" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-bounce delay-200" />
+                    </div>
+                    <span className="font-medium">Le client est en train d'écrire...</span>
+                  </div>
+                )}
                 <div ref={messagesEndRef} />
               </div>
 
@@ -790,7 +917,7 @@ export default function TicketDetailPage() {
                 <textarea
                   id="reply-area"
                   value={replyText}
-                  onChange={(e) => setReplyText(e.target.value)}
+                  onChange={handleAdminTypingChange}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && (e.ctrlKey || e.metaKey))
                       handleSendReply();
