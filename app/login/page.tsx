@@ -202,13 +202,10 @@ export default function LoginPage() {
         <div className="rounded-2xl border border-border bg-card p-8 shadow-2xl shadow-black/20">
           {/* Logo */}
           <div className="flex items-center gap-2.5 mb-6">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 border border-primary/20 p-1 overflow-hidden">
-              <img src="/icon.png" alt="mydgx.ma logo" className="h-full w-full object-contain" />
-            </div>
-            <div>
-              <span className="text-base font-bold text-foreground">mydgx.ma</span>
-              <p className="text-xs text-muted-foreground">Support Portal</p>
-            </div>
+            <img src="/logo-white.svg" alt="mydgx.ma" className="h-8 w-auto object-contain" />
+            <span className="text-xs text-muted-foreground border-l border-border/50 pl-2.5">
+              Support Portal
+            </span>
           </div>
 
           <h1 className="text-xl font-bold text-foreground mb-1">

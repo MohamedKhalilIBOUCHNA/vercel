@@ -18,9 +18,9 @@ export const metadata: Metadata = {
     "Centre d'aide mydgx.ma — Base de connaissances, FAQ, suivi de tickets et assistance IA pour la plateforme GPU cloud souveraine du Maroc.",
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
   icons: {
-    icon: "/icon.png",
-    shortcut: "/icon.png",
-    apple: "/icon.png",
+    icon: "/logo-white.svg",
+    shortcut: "/logo-white.svg",
+    apple: "/logo-white.svg",
   },
 };
 

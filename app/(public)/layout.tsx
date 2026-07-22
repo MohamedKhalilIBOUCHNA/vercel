@@ -27,15 +27,10 @@ export default function PublicSupportLayout({
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           {/* Logo */}
           <Link href="/support" className="flex items-center gap-2.5 group shrink-0">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 border border-primary/20 group-hover:bg-primary/20 transition-colors p-1 overflow-hidden">
-              <img src="/icon.png" alt="mydgx.ma logo" className="h-full w-full object-contain" />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-sm font-bold tracking-tight text-foreground">mydgx.ma</span>
-              <span className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
-                {t("support")}
-              </span>
-            </div>
+            <img src="/logo-white.svg" alt="mydgx.ma" className="h-8 w-auto object-contain" />
+            <span className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground border-l border-border/50 pl-2.5">
+              {t("support")}
+            </span>
           </Link>
 
           {/* Desktop Nav */}
