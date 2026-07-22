@@ -271,8 +271,8 @@ export default function AdminDashboardLayout({
         {/* Brand header */}
         <div className="flex h-16 items-center border-b border-border/20 px-6 bg-[#07080b]">
           <Link href="/dashboard/tickets" className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 border border-primary/20">
-              <HelpCircle className="h-4 w-4 text-primary" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 border border-primary/20 p-1 overflow-hidden">
+              <img src="/icon.png" alt="mydgx.ma logo" className="h-full w-full object-contain" />
             </div>
             <div>
               <span className="text-sm font-bold tracking-tight text-white">
