@@ -27,6 +27,7 @@ import {
   Trash2,
   Check,
   CheckCheck,
+  CornerUpLeft,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -170,6 +171,7 @@ export default function TicketDetailPage() {
   
   // Interaction states
   const [replyText, setReplyText] = useState("");
+  const [replyingTo, setReplyingTo] = useState<{ sender: string; text: string } | null>(null);
   const [replyMode, setReplyMode] = useState<"reply" | "note">("reply");
   const [sending, setSending] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -437,17 +439,21 @@ export default function TicketDetailPage() {
   async function handleSendReply() {
     if (!replyText.trim() || !ticket) return;
     setSending(true);
+    const finalMessage = replyingTo
+      ? `[QUOTE:${replyingTo.sender}:${replyingTo.text.replace(/[\r\n]/g, " ")}] ${replyText.trim()}`
+      : replyText.trim();
 
     const supabase = createClient();
     const { error } = await supabase.from("ticket_messages").insert({
-      ticket_id: ticket.id,
+      ticket_id: ticketId,
       sender_id: currentUserId,
       sender_type: "agent",
-      message: replyText.trim(),
+      message: finalMessage,
     });
 
     if (!error) {
       setReplyText("");
+      setReplyingTo(null);
       // Stop typing broadcast
       channelRef.current?.send({
         type: "broadcast",
@@ -828,8 +834,27 @@ export default function TicketDetailPage() {
                     msgIsSeen = hasReplyAfter || hasReadAfter;
                   }
 
+                  // Parse quoted message metadata if present
+                  let quoteData: { sender: string; text: string } | null = null;
+                  let cleanMsgText = msg.message || "";
+
+                  if (typeof cleanMsgText === "string" && cleanMsgText.startsWith("[QUOTE:")) {
+                    const endIdx = cleanMsgText.indexOf("]");
+                    if (endIdx > 7) {
+                      const quoteContent = cleanMsgText.slice(7, endIdx);
+                      const colonIdx = quoteContent.indexOf(":");
+                      if (colonIdx > 0) {
+                        quoteData = {
+                          sender: quoteContent.slice(0, colonIdx),
+                          text: quoteContent.slice(colonIdx + 1),
+                        };
+                        cleanMsgText = cleanMsgText.slice(endIdx + 1).trim();
+                      }
+                    }
+                  }
+
                   return (
-                    <div key={msg.id} className={`flex w-full my-3 ${isAgent ? "justify-end" : "justify-start"}`}>
+                    <div key={msg.id} className={`group flex w-full my-3 ${isAgent ? "justify-end" : "justify-start"}`}>
                       <div
                         className={`relative max-w-[85%] sm:max-w-[78%] rounded-2xl px-4 py-3 shadow-md border transition-all ${
                           isAgent
@@ -842,14 +867,31 @@ export default function TicketDetailPage() {
                           <span className={`text-xs font-bold tracking-wide ${isAgent ? "text-emerald-200" : "text-[#00a884]"}`}>
                             {senderName} ({isAgent ? "Agent Support" : "Client"})
                           </span>
-                          <span className="text-[10px] text-slate-300/80 font-mono">
-                            {formatFullDate(msg.created_at)}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] text-slate-300/80 font-mono">
+                              {formatFullDate(msg.created_at)}
+                            </span>
+                            <button
+                              onClick={() => setReplyingTo({ sender: senderName, text: cleanMsgText })}
+                              title="Répondre à ce message"
+                              className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded hover:bg-white/15 text-slate-300 hover:text-white"
+                            >
+                              <CornerUpLeft className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </div>
+
+                        {/* Quoted Message Preview inside bubble */}
+                        {quoteData && (
+                          <div className="mb-2.5 rounded-lg border-l-4 border-[#00a884] bg-black/30 p-2 text-xs">
+                            <p className="font-bold text-[#00a884]">En réponse à {quoteData.sender}</p>
+                            <p className="text-slate-200/90 line-clamp-2 italic">"{quoteData.text}"</p>
+                          </div>
+                        )}
 
                         {/* Message content */}
                         <p className="text-sm leading-relaxed whitespace-pre-wrap pr-12 pb-2">
-                          {msg.message}
+                          {cleanMsgText}
                         </p>
 
                         {/* Timestamp & Status Ticks */}
@@ -951,6 +993,22 @@ export default function TicketDetailPage() {
                   Note
                 </button>
               </div>
+
+              {/* Quoted message banner */}
+              {replyingTo && (
+                <div className="flex items-center justify-between bg-[#111b21] border-l-4 border-[#00a884] p-3 rounded-t-lg text-xs mb-3 animate-in fade-in duration-150">
+                  <div className="min-w-0 flex-1 pr-2">
+                    <p className="font-bold text-[#00a884]">En réponse à {replyingTo.sender}</p>
+                    <p className="text-slate-300 truncate">{replyingTo.text}</p>
+                  </div>
+                  <button
+                    onClick={() => setReplyingTo(null)}
+                    className="p-1 text-slate-400 hover:text-white rounded-full hover:bg-white/10"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
 
               {/* Text area + send button */}
               <div className="relative">

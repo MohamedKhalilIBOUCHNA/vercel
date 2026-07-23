@@ -15,6 +15,8 @@ import {
   Loader2,
   Check,
   CheckCheck,
+  CornerUpLeft,
+  X,
 } from "lucide-react";
 import { useLanguage } from "@/lib/useLanguage";
 import { useTranslatedContent } from "@/hooks/useTranslatedContent";
@@ -98,8 +100,18 @@ function TicketItem({ ticket, onClick }: { ticket: any; onClick: () => void }) {
   );
 }
 
-// Composant pour afficher les messages d'un ticket (style WhatsApp Web)
-function TicketMessage({ message, isAgent, isSeen }: { message: any; isAgent: boolean; isSeen?: boolean }) {
+// Composant pour afficher les messages d'un ticket (style WhatsApp Web avec Réponse/Quote)
+function TicketMessage({
+  message,
+  isAgent,
+  isSeen,
+  onQuote,
+}: {
+  message: any;
+  isAgent: boolean;
+  isSeen?: boolean;
+  onQuote?: (sender: string, text: string) => void;
+}) {
   const { language } = useLanguage();
   const { translatedText: translatedMessage, isTranslating: translatingMessage } = useTranslatedContent(message.message);
   const { translatedText: translatedSender, isTranslating: translatingSender } = useTranslatedContent(isAgent ? "Support Agent" : "You");
@@ -108,8 +120,27 @@ function TicketMessage({ message, isAgent, isSeen }: { message: any; isAgent: bo
   const displaySender = language === "fr" ? translatedSender : (isAgent ? "Support Agent" : "You");
   const timeStr = new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+  // Parse quoted message metadata if present
+  let quoteData: { sender: string; text: string } | null = null;
+  let cleanMessage = displayMessage || "";
+
+  if (typeof cleanMessage === "string" && cleanMessage.startsWith("[QUOTE:")) {
+    const endIdx = cleanMessage.indexOf("]");
+    if (endIdx > 7) {
+      const quoteContent = cleanMessage.slice(7, endIdx);
+      const colonIdx = quoteContent.indexOf(":");
+      if (colonIdx > 0) {
+        quoteData = {
+          sender: quoteContent.slice(0, colonIdx),
+          text: quoteContent.slice(colonIdx + 1),
+        };
+        cleanMessage = cleanMessage.slice(endIdx + 1).trim();
+      }
+    }
+  }
+
   return (
-    <div className={`flex w-full my-2.5 ${isAgent ? "justify-start" : "justify-end"}`}>
+    <div className={`group flex w-full my-2.5 ${isAgent ? "justify-start" : "justify-end"}`}>
       <div
         className={`relative max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-3 shadow-md border transition-all ${
           isAgent
@@ -122,14 +153,33 @@ function TicketMessage({ message, isAgent, isSeen }: { message: any; isAgent: bo
           <span className={`text-xs font-bold tracking-wide ${isAgent ? "text-[#00a884]" : "text-emerald-200"}`}>
             {translatingSender && language === "fr" ? "..." : displaySender}
           </span>
-          <span className="text-[10px] text-slate-300/80 font-mono">
-            {new Date(message.created_at).toLocaleDateString()} {timeStr}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-slate-300/80 font-mono">
+              {new Date(message.created_at).toLocaleDateString()} {timeStr}
+            </span>
+            {onQuote && (
+              <button
+                onClick={() => onQuote(displaySender, cleanMessage)}
+                title="Répondre à ce message"
+                className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded hover:bg-white/15 text-slate-300 hover:text-white"
+              >
+                <CornerUpLeft className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
+
+        {/* Quoted Message Preview inside bubble */}
+        {quoteData && (
+          <div className="mb-2.5 rounded-lg border-l-4 border-[#00a884] bg-black/30 p-2 text-xs">
+            <p className="font-bold text-[#00a884]">En réponse à {quoteData.sender}</p>
+            <p className="text-slate-200/90 line-clamp-2 italic">"{quoteData.text}"</p>
+          </div>
+        )}
 
         {/* Message body */}
         <p className="text-sm leading-relaxed whitespace-pre-wrap pr-12">
-          {translatingMessage && language === "fr" ? "Traduction..." : displayMessage}
+          {translatingMessage && language === "fr" ? "Traduction..." : cleanMessage}
         </p>
 
         {/* Timestamp & Status Checkmarks (Bottom Right) */}
@@ -159,6 +209,7 @@ export default function TicketsPage() {
   const [selectedTicket, setSelectedTicket] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [replyText, setReplyText] = useState("");
+  const [replyingTo, setReplyingTo] = useState<{ sender: string; text: string } | null>(null);
   const [tickets, setTickets] = useState<any[]>([]);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -359,7 +410,10 @@ export default function TicketsPage() {
   const handleSendReply = async () => {
     if (!replyText.trim() || !selectedTicket || !currentUser) return;
     setSendingReply(true);
-    // otherReadAt will be updated via polling when the agent opens the ticket
+    const finalMessage = replyingTo
+      ? `[QUOTE:${replyingTo.sender}:${replyingTo.text.replace(/[\r\n]/g, " ")}] ${replyText.trim()}`
+      : replyText.trim();
+
     const supabase = createClient();
     const { error } = await supabase
       .from("ticket_messages")
@@ -367,13 +421,14 @@ export default function TicketsPage() {
         ticket_id: selectedTicket,
         sender_id: currentUser.id,
         sender_type: "customer",
-        message: replyText.trim(),
+        message: finalMessage,
       });
 
     if (error) {
       console.error("Error sending reply:", error);
     } else {
       setReplyText("");
+      setReplyingTo(null);
       // Stop typing broadcast
       channelRef.current?.send({
         type: "broadcast",
@@ -504,7 +559,13 @@ export default function TicketsPage() {
               msgIsSeen = readTime > msgTime;
             }
             return (
-              <TicketMessage key={msg.id} message={msg} isAgent={isAgentMsg} isSeen={msgIsSeen} />
+              <TicketMessage
+                key={msg.id}
+                message={msg}
+                isAgent={isAgentMsg}
+                isSeen={msgIsSeen}
+                onQuote={(sender, text) => setReplyingTo({ sender, text })}
+              />
             );
           })}
 
@@ -522,9 +583,25 @@ export default function TicketsPage() {
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Reply box */}
+        {/* Reply box with Quote preview */}
         {activeTicket.status !== "closed" && activeTicket.status !== "resolved" && (
           <div className="rounded-xl border border-border bg-card p-4">
+            {/* Quoted message banner */}
+            {replyingTo && (
+              <div className="flex items-center justify-between bg-[#111b21] border-l-4 border-[#00a884] p-3 rounded-t-lg text-xs mb-3 animate-in fade-in duration-150">
+                <div className="min-w-0 flex-1 pr-2">
+                  <p className="font-bold text-[#00a884]">En réponse à {replyingTo.sender}</p>
+                  <p className="text-slate-300 truncate">{replyingTo.text}</p>
+                </div>
+                <button
+                  onClick={() => setReplyingTo(null)}
+                  className="p-1 text-slate-400 hover:text-white rounded-full hover:bg-white/10"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
             <textarea
               value={replyText}
               onChange={handleReplyChange}
