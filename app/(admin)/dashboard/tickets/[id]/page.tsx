@@ -829,57 +829,46 @@ export default function TicketDetailPage() {
                   }
 
                   return (
-                    <div key={msg.id} className="group">
-                      {/* Message header */}
-                      <div className="flex items-center gap-3 mb-2.5">
-                        <div
-                          className={`h-9 w-9 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                            isAgent
-                              ? "bg-teal-500/15 text-teal-500 border border-teal-500/20"
-                              : isAI
-                              ? "bg-violet-500/15 text-violet-500 border border-violet-500/20"
-                              : "bg-primary/10 text-primary border border-primary/10"
-                          }`}
-                        >
-                          {senderName.charAt(0).toUpperCase()}
+                    <div key={msg.id} className={`flex w-full my-3 ${isAgent ? "justify-end" : "justify-start"}`}>
+                      <div
+                        className={`relative max-w-[85%] sm:max-w-[78%] rounded-2xl px-4 py-3 shadow-md border transition-all ${
+                          isAgent
+                            ? "bg-[#005c4b] text-white border-[#007a63]/40 rounded-tr-none mr-2"
+                            : "bg-[#202c33] text-slate-100 border-[#2a3942]/60 rounded-tl-none ml-2"
+                        }`}
+                      >
+                        {/* Header inside bubble */}
+                        <div className="flex items-center justify-between gap-3 mb-1.5 border-b border-white/10 pb-1">
+                          <span className={`text-xs font-bold tracking-wide ${isAgent ? "text-emerald-200" : "text-[#00a884]"}`}>
+                            {senderName} ({isAgent ? "Agent Support" : "Client"})
+                          </span>
+                          <span className="text-[10px] text-slate-300/80 font-mono">
+                            {formatFullDate(msg.created_at)}
+                          </span>
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span
-                              className={`text-sm font-semibold ${
-                                isAgent ? "text-teal-500" : "text-foreground"
-                              }`}
-                            >
-                              {senderName}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                              {senderLabel} · {timeAgo(msg.created_at)} ago
-                            </span>
-                            <span className="text-[10px] text-muted-foreground/60 hidden sm:inline">
-                              ({formatFullDate(msg.created_at)})
-                            </span>
 
-                            {/* Checkmark indicators for agent messages */}
-                            {isAgent && (
-                              <div className="flex items-center gap-1 ml-2">
-                                {msgIsSeen ? (
-                                  <span className="flex items-center gap-1 text-[11px] text-sky-400 font-medium">
-                                    <CheckCheck className="h-4 w-4 text-sky-400" /> Vu
-                                  </span>
-                                ) : (
-                                  <span className="flex items-center gap-1 text-[11px] text-muted-foreground/60">
-                                    <Check className="h-4 w-4" /> Envoyé
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </div>
+                        {/* Message content */}
+                        <p className="text-sm leading-relaxed whitespace-pre-wrap pr-12 pb-2">
+                          {msg.message}
+                        </p>
+
+                        {/* Timestamp & Status Ticks */}
+                        <div className="absolute right-3 bottom-1.5 flex items-center gap-1.5 text-[10px] opacity-90">
+                          <span className="text-slate-300/80">{timeAgo(msg.created_at)}</span>
+                          {isAgent && (
+                            <span>
+                              {msgIsSeen ? (
+                                <span className="inline-flex items-center gap-0.5 text-[#53bdeb] font-bold">
+                                  <CheckCheck className="h-3.5 w-3.5 text-[#53bdeb]" /> Vu
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-0.5 text-slate-300/70">
+                                  <Check className="h-3.5 w-3.5" /> Envoyé
+                                </span>
+                              )}
+                            </span>
+                          )}
                         </div>
-                      </div>
-
-                      {/* Message body */}
-                      <div className="ml-12 text-sm text-foreground/85 leading-relaxed whitespace-pre-wrap">
-                        {msg.message}
                       </div>
                     </div>
                   );

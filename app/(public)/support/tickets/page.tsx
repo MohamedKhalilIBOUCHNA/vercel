@@ -98,7 +98,7 @@ function TicketItem({ ticket, onClick }: { ticket: any; onClick: () => void }) {
   );
 }
 
-// Composant pour afficher les messages d'un ticket
+// Composant pour afficher les messages d'un ticket (style WhatsApp Web)
 function TicketMessage({ message, isAgent, isSeen }: { message: any; isAgent: boolean; isSeen?: boolean }) {
   const { language } = useLanguage();
   const { translatedText: translatedMessage, isTranslating: translatingMessage } = useTranslatedContent(message.message);
@@ -106,50 +106,50 @@ function TicketMessage({ message, isAgent, isSeen }: { message: any; isAgent: bo
 
   const displayMessage = language === "fr" ? translatedMessage : message.message;
   const displaySender = language === "fr" ? translatedSender : (isAgent ? "Support Agent" : "You");
+  const timeStr = new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   return (
-    <div
-      className={`rounded-xl border p-4 ${isAgent
-        ? "border-primary/20 bg-primary/5 ml-4 sm:ml-8"
-        : "border-border bg-card mr-4 sm:mr-8"
+    <div className={`flex w-full my-2.5 ${isAgent ? "justify-start" : "justify-end"}`}>
+      <div
+        className={`relative max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-3 shadow-md border transition-all ${
+          isAgent
+            ? "bg-[#202c33] text-slate-100 border-[#2a3942]/60 rounded-tl-none ml-2"
+            : "bg-[#005c4b] text-white border-[#007a63]/40 rounded-tr-none mr-2"
         }`}
-    >
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <div className="flex items-center gap-2">
-          <div
-            className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold ${isAgent
-              ? "bg-primary/20 text-primary"
-              : "bg-secondary text-muted-foreground"
-              }`}
-          >
-            {isAgent ? "A" : "Y"}
-          </div>
-          <span className="text-sm font-medium text-foreground">
+      >
+        {/* Header inside bubble */}
+        <div className="flex items-center justify-between gap-3 mb-1.5 border-b border-white/10 pb-1">
+          <span className={`text-xs font-bold tracking-wide ${isAgent ? "text-[#00a884]" : "text-emerald-200"}`}>
             {translatingSender && language === "fr" ? "..." : displaySender}
           </span>
-          <span className="text-xs text-muted-foreground">
-            {new Date(message.created_at).toLocaleString()}
+          <span className="text-[10px] text-slate-300/80 font-mono">
+            {new Date(message.created_at).toLocaleDateString()} {timeStr}
           </span>
         </div>
 
-        {/* Realtime Checkmark indicator for customer messages */}
-        {!isAgent && (
-          <div className="flex items-center gap-1">
-            {isSeen ? (
-              <span className="flex items-center gap-1 text-[11px] text-sky-400 font-medium">
-                <CheckCheck className="h-4 w-4 text-sky-400" /> Vu
-              </span>
-            ) : (
-              <span className="flex items-center gap-1 text-[11px] text-muted-foreground/60">
-                <Check className="h-4 w-4" /> Envoyé
-              </span>
-            )}
-          </div>
-        )}
+        {/* Message body */}
+        <p className="text-sm leading-relaxed whitespace-pre-wrap pr-12">
+          {translatingMessage && language === "fr" ? "Traduction..." : displayMessage}
+        </p>
+
+        {/* Timestamp & Status Checkmarks (Bottom Right) */}
+        <div className="absolute right-3 bottom-2 flex items-center gap-1.5 text-[10px] opacity-90">
+          <span className="text-slate-300/90">{timeStr}</span>
+          {!isAgent && (
+            <span>
+              {isSeen ? (
+                <span className="inline-flex items-center gap-0.5 text-[#53bdeb] font-bold">
+                  <CheckCheck className="h-3.5 w-3.5 text-[#53bdeb]" /> Vu
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-0.5 text-slate-300/70">
+                  <Check className="h-3.5 w-3.5" /> Envoyé
+                </span>
+              )}
+            </span>
+          )}
+        </div>
       </div>
-      <p className="text-sm text-muted-foreground leading-relaxed pl-9">
-        {translatingMessage && language === "fr" ? "Traduction..." : displayMessage}
-      </p>
     </div>
   );
 }
