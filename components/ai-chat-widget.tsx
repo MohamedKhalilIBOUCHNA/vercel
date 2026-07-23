@@ -42,8 +42,14 @@ function getSessionId() {
 
   return sessionId;
 }
-export default function AIChatWidget() {
-  const [isOpen, setIsOpen] = useState(false);
+
+interface AIChatWidgetProps {
+  initialOpen?: boolean;
+  isEmbedded?: boolean;
+}
+
+export default function AIChatWidget({ initialOpen = false, isEmbedded = false }: AIChatWidgetProps = {}) {
+  const [isOpen, setIsOpen] = useState(initialOpen);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
@@ -69,59 +75,61 @@ export default function AIChatWidget() {
         fetch(`/api/chat/sessions/${sessionId}/messages`)
           .then((res) => res.json())
           .then((data) => {
-            if (Array.isArray(data) && data.length > 0) {
-              setMessages(data.map((msg: any) => ({
-                role: msg.role,
-                content: msg.content,
-                timestamp: new Date(msg.created_at)
-              })));
+            if (data && Array.isArray(data) && data.length > 0) {
+              setMessages(
+                data.map((m: any) => ({
+                  role: m.role,
+                  content: m.content,
+                  timestamp: new Date(m.created_at || Date.now()),
+                }))
+              );
             }
           })
-          .catch((err) => console.error("Failed to load chat history", err))
+          .catch((err) => console.error("[AIChatWidget] Error loading history:", err))
           .finally(() => setIsLoadingHistory(false));
       }
     }
   }, [isOpen, sessionId]);
 
-  const sendMessage = async (text: string) => {
-    if (!text.trim()) return;
+  const sendMessage = async (contentToSend?: string) => {
+    const messageText = contentToSend || input;
+    if (!messageText.trim() || isTyping) return;
 
     const userMessage: ChatMessage = {
       role: "user",
-      content: text.trim(),
+      content: messageText.trim(),
       timestamp: new Date(),
     };
 
     setMessages((prev) => [...prev, userMessage]);
-    setInput("");
+    if (!contentToSend) setInput("");
     setIsTyping(true);
 
     try {
-      const response = await fetch(`/api/chat/sessions/${sessionId}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          message: text.trim(),
-          history: messages
+          message: messageText.trim(),
+          sessionId,
         }),
       });
 
       if (!response.ok) {
-        throw new Error('Network response was not ok');
+        throw new Error(`HTTP error! status: ${response.status}`);
       }
 
-      setIsTyping(false);
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+      let assistantMessageContent = "";
 
-      const assistantMessage: ChatMessage = {
+      const assistantMessagePlaceholder: ChatMessage = {
         role: "assistant",
         content: "",
         timestamp: new Date(),
       };
 
-      setMessages((prev) => [...prev, assistantMessage]);
-
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
+      setMessages((prev) => [...prev, assistantMessagePlaceholder]);
 
       if (reader) {
         while (true) {
@@ -129,55 +137,64 @@ export default function AIChatWidget() {
           if (done) break;
 
           const chunk = decoder.decode(value, { stream: true });
-          const lines = chunk.split('\n');
+          const lines = chunk.split("\n\n");
 
           for (const line of lines) {
-            if (line.startsWith('data: ') && line !== 'data: [DONE]') {
+            if (line.startsWith("data: ")) {
+              const dataStr = line.slice(6);
+              if (dataStr === "[DONE]") continue;
+
               try {
-                const data = JSON.parse(line.slice(6));
-                setMessages((prev) => {
-                  const newMessages = [...prev];
-                  const lastMessage = newMessages[newMessages.length - 1];
-                  lastMessage.content += data.text;
-                  return newMessages;
-                });
+                const parsed = JSON.parse(dataStr);
+                if (parsed.text) {
+                  assistantMessageContent += parsed.text;
+                  setMessages((prev) => {
+                    const newMsgs = [...prev];
+                    const lastMsg = newMsgs[newMsgs.length - 1];
+                    if (lastMsg && lastMsg.role === "assistant") {
+                      lastMsg.content = assistantMessageContent;
+                    }
+                    return newMsgs;
+                  });
+                }
               } catch (e) {
-                console.error("Error parsing SSE chunk", e);
+                console.error("JSON parse error in SSE chunk", e);
               }
             }
           }
         }
       }
     } catch (error) {
-      console.error("Chat error:", error);
-      setIsTyping(false);
+      console.error("Chat API error:", error);
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: "Sorry, I'm having trouble connecting right now. Please try again later.",
+          content:
+            "Désolé, une erreur s'est produite lors de la connexion au serveur AI. Veuillez réessayer.",
           timestamp: new Date(),
         },
       ]);
+    } finally {
+      setIsTyping(false);
     }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    sendMessage(input);
+    sendMessage();
   };
 
   return (
     <>
-      {/* Floating button */}
-      {!isOpen && (
+      {/* Floating Trigger Button (only if not embedded) */}
+      {!isEmbedded && !isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-2xl shadow-primary/30 transition-all hover:scale-105 hover:shadow-primary/40 active:scale-95"
-          aria-label="Open AI Assistant"
+          className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xl shadow-primary/25 transition-all duration-300 hover:scale-110 hover:bg-primary/90 focus:outline-none focus:ring-4 focus:ring-primary/30"
+          aria-label="Open AI Chat Assistant"
         >
-          <MessageCircle className="h-6 w-6" />
-          {/* Pulse indicator */}
+          <Sparkles className="h-6 w-6" />
           <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
             <span className="relative inline-flex rounded-full h-4 w-4 bg-emerald-400 border-2 border-primary" />
@@ -186,9 +203,14 @@ export default function AIChatWidget() {
       )}
 
       {/* Chat panel */}
-      {isOpen && (
-        <div className="fixed bottom-6 right-6 z-50 flex w-[400px] max-w-[calc(100vw-2rem)] flex-col rounded-2xl border border-border bg-card shadow-2xl shadow-black/30 overflow-hidden"
-          style={{ height: "min(600px, calc(100vh - 6rem))" }}
+      {(isOpen || isEmbedded) && (
+        <div
+          className={`${
+            isEmbedded
+              ? "w-full h-full flex flex-col bg-card"
+              : "fixed bottom-6 right-6 z-50 flex w-[400px] max-w-[calc(100vw-2rem)] flex-col rounded-2xl border border-border bg-card shadow-2xl shadow-black/30 overflow-hidden"
+          }`}
+          style={!isEmbedded ? { height: "min(600px, calc(100vh - 6rem))" } : {}}
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-border bg-gradient-to-r from-primary/10 via-primary/5 to-transparent px-4 py-3">
