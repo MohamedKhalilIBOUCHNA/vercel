@@ -18,6 +18,7 @@ import {
   CheckCircle,
   AlertCircle,
   User,
+  Bot,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -27,6 +28,7 @@ const sidebarLinks = [
   { href: "/dashboard/tickets", label: "Tickets", icon: Ticket },
   { href: "/dashboard/kb", label: "Knowledge Base", icon: BookOpen },
   { href: "/dashboard/faq", label: "FAQ Manager", icon: MessageCircleQuestion },
+  { href: "/dashboard/chatbot", label: "Chatbot Logs", icon: Bot },
   { href: "/dashboard/stats", label: "Analytics", icon: BarChart3 },
 ];
 
@@ -158,7 +160,7 @@ export default function AdminDashboardLayout({
             time: formatRelativeTime(session.started_at),
             read: false,
             type: "escalation",
-            link: "/dashboard/tickets",
+            link: "/dashboard/chatbot",
           });
         });
       }
@@ -286,7 +288,12 @@ export default function AdminDashboardLayout({
               const allowed = sidebarLinks.filter((link) => {
                 if (userRole === "admin" || userRole === "supervisor") return true;
                 if (userRole === "support_agent" || userRole === "agent") {
-                  return link.href === "/dashboard/tickets" || link.href === "/dashboard/kb" || link.href === "/dashboard/faq";
+                  return (
+                    link.href === "/dashboard/tickets" ||
+                    link.href === "/dashboard/kb" ||
+                    link.href === "/dashboard/faq" ||
+                    link.href === "/dashboard/chatbot"
+                  );
                 }
                 if (userRole === "kb_editor") {
                   return link.href === "/dashboard/kb" || link.href === "/dashboard/faq";
