@@ -4,7 +4,7 @@ import AIChatWidget from "@/components/ai-chat-widget";
 
 export default function EmbedChatPage() {
   return (
-    <div className="w-full h-full min-h-screen bg-[#0b0c10] overflow-hidden flex flex-col">
+    <div className="w-full h-screen bg-[#0b0c10] overflow-hidden flex flex-col m-0 p-0">
       <AIChatWidget initialOpen={true} isEmbedded={true} />
     </div>
   );

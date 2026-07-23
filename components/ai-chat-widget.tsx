@@ -106,12 +106,12 @@ export default function AIChatWidget({ initialOpen = false, isEmbedded = false }
     setIsTyping(true);
 
     try {
-      const response = await fetch("/api/chat", {
+      const response = await fetch(`/api/chat/sessions/${sessionId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: messageText.trim(),
-          sessionId,
+          history: messages,
         }),
       });
 
@@ -223,15 +223,17 @@ export default function AIChatWidget({ initialOpen = false, isEmbedded = false }
                 <p className="text-[10px] text-muted-foreground">Powered by MyDGX Knowledge Base</p>
               </div>
             </div>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setIsOpen(false)}
-                className="rounded-lg p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
-                aria-label="Close chat"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+            {!isEmbedded && (
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setIsOpen(false)}
+                  className="rounded-lg p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+                  aria-label="Close chat"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Messages */}
