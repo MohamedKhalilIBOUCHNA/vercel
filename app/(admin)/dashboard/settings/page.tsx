@@ -22,6 +22,7 @@ import {
   X,
   Key,
   ExternalLink,
+  Code2,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -60,7 +61,7 @@ interface InvitedCredentials {
 
 export default function AdminSettingsPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"branding" | "logic" | "emails" | "security">("branding");
+  const [activeTab, setActiveTab] = useState<"branding" | "logic" | "emails" | "security" | "integration">("branding");
   const [profile, setProfile] = useState<Profile | null>(null);
   const [teamProfiles, setTeamProfiles] = useState<Profile[]>([]);
 
@@ -92,6 +93,12 @@ export default function AdminSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
   const [loading, setLoading] = useState(true);
+
+  // Widget Integration state
+  const [widgetPosition, setWidgetPosition] = useState<"bottom-right" | "bottom-left">("bottom-right");
+  const [widgetThemeColor, setWidgetThemeColor] = useState("#00a884");
+  const [widgetCopied, setWidgetCopied] = useState(false);
+  const [showWelcomeMessage, setShowWelcomeMessage] = useState(true);
 
   useEffect(() => {
     loadData();
@@ -290,6 +297,18 @@ export default function AdminSettingsPage() {
           >
             <Shield className="h-4 w-4" />
             Security & Roles
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("integration")}
+            className={`w-full flex items-center gap-2.5 px-4 py-2.5 rounded-lg text-sm font-medium transition-all text-left ${
+              activeTab === "integration"
+                ? "bg-primary/10 text-primary ring-1 ring-primary/20"
+                : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+            }`}
+          >
+            <Code2 className="h-4 w-4 text-emerald-400" />
+            Widget Integration
           </button>
         </div>
 
@@ -581,8 +600,129 @@ export default function AdminSettingsPage() {
               </div>
             )}
 
-            {/* Submit Button (only for tabs other than security roles) */}
-            {activeTab !== "security" && (
+            {/* ── 5. Widget Integration Tab ── */}
+            {activeTab === "integration" && (
+              <div className="rounded-xl border border-border bg-card p-6 space-y-6 shadow-sm animate-in fade-in duration-200">
+                <div className="border-b border-border pb-4">
+                  <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
+                    <Code2 className="h-5 w-5 text-emerald-400" />
+                    Intégration du Widget Chatbot IA sur mydgx.ma
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Copiez le script ci-dessous et insérez-le dans le code source de votre site web (ex: <code className="text-primary font-mono">www.mydgx.ma</code>) pour afficher automatiquement l'assistant virtuel en direct.
+                  </p>
+                </div>
+
+                {/* Configuration Options */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-background/50 p-4 rounded-xl border border-border/60">
+                  <div>
+                    <label className="text-xs font-semibold text-foreground mb-1.5 block">
+                      Emplacement du Widget sur le site
+                    </label>
+                    <select
+                      value={widgetPosition}
+                      onChange={(e) => setWidgetPosition(e.target.value as any)}
+                      className="w-full h-9 rounded-lg border border-border bg-card px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    >
+                      <option value="bottom-right">Bas Droite (Recommandé)</option>
+                      <option value="bottom-left">Bas Gauche</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold text-foreground mb-1.5 block">
+                      Couleur Principale du Widget
+                    </label>
+                    <div className="flex items-center gap-2">
+                      {[
+                        { name: "Vert MyDGX", color: "#00a884" },
+                        { name: "Bleu Cloud", color: "#3b82f6" },
+                        { name: "Violet IA", color: "#8b5cf6" },
+                        { name: "Orange", color: "#f97316" },
+                      ].map((item) => (
+                        <button
+                          key={item.color}
+                          type="button"
+                          onClick={() => setWidgetThemeColor(item.color)}
+                          className={`h-7 w-7 rounded-full border-2 transition-all ${
+                            widgetThemeColor === item.color
+                              ? "border-white scale-110 shadow-md"
+                              : "border-transparent opacity-60 hover:opacity-100"
+                          }`}
+                          style={{ backgroundColor: item.color }}
+                          title={item.name}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Script Code Block */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
+                      <Code className="h-3.5 w-3.5 text-primary" /> Script d'intégration HTML
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const scriptText = `<!-- Start of MyDGX Support Chat Widget -->\n<script>\n  window.MYDGX_CHAT_CONFIG = {\n    appId: "mydgx-helpdesk-prod",\n    portalUrl: "https://support.mydgx.ma",\n    position: "${widgetPosition}",\n    primaryColor: "${widgetThemeColor}",\n    showWelcome: true,\n    welcomeText: "Bonjour ! Bienvenue sur MyDGX. Comment puis-je vous aider ?"\n  };\n</script>\n<script src="https://support.mydgx.ma/widget.js" async defer></script>\n<!-- End of MyDGX Support Chat Widget -->`;
+                        navigator.clipboard.writeText(scriptText);
+                        setWidgetCopied(true);
+                        setTimeout(() => setWidgetCopied(false), 2500);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-all shadow-sm active:scale-95"
+                    >
+                      {widgetCopied ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-300" />
+                          <span>Code Copié !</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>Copier le Code</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="relative rounded-xl border border-border bg-[#090a0f] p-4 overflow-x-auto">
+                    <pre className="text-xs font-mono text-emerald-400/90 leading-relaxed whitespace-pre-wrap">
+                      {`<!-- Start of MyDGX Support Chat Widget -->
+<script>
+  window.MYDGX_CHAT_CONFIG = {
+    appId: "mydgx-helpdesk-prod",
+    portalUrl: "https://support.mydgx.ma",
+    position: "${widgetPosition}",
+    primaryColor: "${widgetThemeColor}",
+    showWelcome: true,
+    welcomeText: "Bonjour ! Bienvenue sur MyDGX GPU Cloud. Comment puis-je vous aider ?"
+  };
+</script>
+<script src="https://support.mydgx.ma/widget.js" async defer></script>
+<!-- End of MyDGX Support Chat Widget -->`}
+                    </pre>
+                  </div>
+                </div>
+
+                {/* Step-by-step Guide */}
+                <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-2.5">
+                  <h4 className="text-xs font-bold text-primary flex items-center gap-1.5">
+                    <HelpCircle className="h-4 w-4" /> Guide d'intégration étape par étape :
+                  </h4>
+                  <ol className="text-xs text-muted-foreground space-y-1.5 list-decimal pl-4 leading-relaxed">
+                    <li>Cliquez sur le bouton <strong className="text-foreground">"Copier le Code"</strong> ci-dessus.</li>
+                    <li>Ouvrez le code source de votre site web principal (<code className="text-primary font-mono">www.mydgx.ma</code>).</li>
+                    <li>Collez ce script juste avant la balise de fermeture <code className="text-emerald-400 font-mono">&lt;/body&gt;</code> ou dans la balise <code className="text-emerald-400 font-mono">&lt;head&gt;</code>.</li>
+                    <li>Enregistrez et publiez vos modifications : le widget de chat IA apparaîtra immédiatement en bas à droite de votre site !</li>
+                  </ol>
+                </div>
+              </div>
+            )}
+
+            {/* Submit Button (only for tabs other than security roles and integration) */}
+            {activeTab !== "security" && activeTab !== "integration" && (
               <div className="flex justify-end">
                 <button
                   type="submit"
