@@ -3,10 +3,14 @@
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronRight, Search, BookOpen, Clock, Tag, ArrowLeft } from "lucide-react";
+import {
+  ChevronRight, Search, BookOpen, Clock, Tag, ArrowLeft, Loader2,
+  Heart, Bookmark, Flag
+} from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useLanguage } from "@/lib/useLanguage";
 import { useTranslatedContent } from "@/hooks/useTranslatedContent";
+import { SearchBar } from "@/components/kb/SearchBar";
 
 type Article = {
   id: string;
@@ -14,6 +18,7 @@ type Article = {
   slug: string;
   created_at: string;
   tags: string[];
+  category_id: string;
   categories: {
     name: string;
     slug: string;
@@ -28,7 +33,8 @@ type Category = {
   articles: Article[];
 };
 
-// Composant pour un article avec traduction dynamique
+// ─── Composant pour un article avec traduction dynamique ───────────────────
+
 function ArticleItem({ article }: { article: Article }) {
   const { language } = useLanguage();
   const { translatedText: translatedTitle, isTranslating: translatingTitle } = useTranslatedContent(article.title);
@@ -42,7 +48,7 @@ function ArticleItem({ article }: { article: Article }) {
   return (
     <Link
       href={`/support/kb/${article.slug}`}
-      className="group flex items-start justify-between gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+      className="group flex items-start justify-between gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors p-2 rounded-lg hover:bg-secondary/50"
     >
       <div className="flex flex-col min-w-0">
         <span className="font-medium group-hover:text-primary transition-colors line-clamp-1">
@@ -60,18 +66,19 @@ function ArticleItem({ article }: { article: Article }) {
             </span>
           )}
           {displayCategory && (
-            <span className="flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5">
+            <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
               {translatingCategory && language === "fr" ? "..." : displayCategory}
             </span>
           )}
         </span>
       </div>
-      <ChevronRight className="h-4 w-4 shrink-0 mt-0.5 text-muted-foreground/40 group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
+      <ChevronRight className="h-4 w-4 shrink-0 mt-1 text-muted-foreground/40 group-hover:text-primary transition-colors" />
     </Link>
   );
 }
 
-// Composant pour une catégorie avec carte interactive & vue d'ensemble
+// ─── Composant pour une catégorie ──────────────────────────────────────────
+
 function CategoryCard({ category, onViewAll }: { category: Category; onViewAll: (category: Category) => void }) {
   const { t, language } = useLanguage();
   const { translatedText: translatedName, isTranslating: translatingName } = useTranslatedContent(category.name);
@@ -125,6 +132,8 @@ function CategoryCard({ category, onViewAll }: { category: Category; onViewAll: 
   );
 }
 
+// ─── Composant Principal ─────────────────────────────────────────────────────
+
 export default function KBPage() {
   const { t, language } = useLanguage();
   const searchParams = useSearchParams();
@@ -135,12 +144,42 @@ export default function KBPage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
   const [viewAllMode, setViewAllMode] = useState(false);
+  const [favoriteCount, setFavoriteCount] = useState(0);
 
   const supabase = createClient();
 
+  // ⭐ CHARGER LE NOMBRE DE FAVORIS
+  useEffect(() => {
+    const loadFavorites = () => {
+      const stored = localStorage.getItem("favorites");
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          setFavoriteCount(parsed.length);
+        } catch (e) {
+          setFavoriteCount(0);
+        }
+      } else {
+        setFavoriteCount(0);
+      }
+    };
+
+    loadFavorites();
+
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === "favorites") {
+        loadFavorites();
+      }
+    };
+
+    window.addEventListener("storage", handleStorageChange);
+    return () => window.removeEventListener("storage", handleStorageChange);
+  }, []);
+
+  // ─── Traductions dynamiques des catégories ───────────────────────────────
+
   useEffect(() => {
     async function loadKB() {
-      // 1. Récupération des catégories
       const { data: catData, error: catError } = await supabase
         .from("kb_categories")
         .select("*")
@@ -152,7 +191,6 @@ export default function KBPage() {
         return;
       }
 
-      // 2. Récupération des articles publiés
       let query = supabase
         .from("kb_articles")
         .select("id, title, slug, created_at, tags, category_id, categories:category_id(name, slug)")
@@ -173,7 +211,6 @@ export default function KBPage() {
         return;
       }
 
-      // 3. Regroupement par catégorie
       const grouped: Category[] = (catData || []).map((cat) => {
         const catArticles = (artData || [])
           .filter((art) => art.category_id === cat.id)
@@ -183,6 +220,7 @@ export default function KBPage() {
             slug: art.slug,
             created_at: art.created_at,
             tags: art.tags || [],
+            category_id: art.category_id,
             categories: art.categories as any,
           }));
 
@@ -203,6 +241,80 @@ export default function KBPage() {
     setRefreshKey((prev) => prev + 1);
   }, [categoryParam, language]);
 
+  // ─── Traductions des articles ─────────────────────────────────────────────
+
+  const [translatedArticleTitles, setTranslatedArticleTitles] = useState<Record<string, string>>({});
+  const [translatedCategories, setTranslatedCategories] = useState<Record<string, string>>({});
+  const [isTranslatingArticles, setIsTranslatingArticles] = useState(false);
+
+  const translateText = async (text: string, targetLang: string): Promise<string> => {
+    if (targetLang === "en" || !text) return text;
+    try {
+      const response = await fetch("/api/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, targetLang }),
+      });
+      const data = await response.json();
+      return data.translatedText || text;
+    } catch (error) {
+      console.error("Translation error:", error);
+      return text;
+    }
+  };
+
+  useEffect(() => {
+    const translateAllArticles = async () => {
+      if (language === "en" || categories.length === 0) {
+        setTranslatedArticleTitles({});
+        setTranslatedCategories({});
+        setIsTranslatingArticles(false);
+        return;
+      }
+
+      setIsTranslatingArticles(true);
+      try {
+        const titles: Record<string, string> = {};
+        const cats: Record<string, string> = {};
+
+        for (const category of categories) {
+          for (const article of category.articles) {
+            if (!titles[article.id]) {
+              titles[article.id] = await translateText(article.title, language);
+            }
+            if (article.categories?.name && !cats[article.categories.name]) {
+              cats[article.categories.name] = await translateText(article.categories.name, language);
+            }
+          }
+        }
+
+        setTranslatedArticleTitles(titles);
+        setTranslatedCategories(cats);
+      } catch (error) {
+        console.error("Error translating articles:", error);
+      } finally {
+        setIsTranslatingArticles(false);
+      }
+    };
+
+    translateAllArticles();
+  }, [language, categories]);
+
+  const getTranslatedArticleTitle = (article: Article): string => {
+    if (language === "fr" && translatedArticleTitles[article.id]) {
+      return translatedArticleTitles[article.id];
+    }
+    return article.title;
+  };
+
+  const getTranslatedCategoryName = (category: Category | null): string => {
+    if (!category) return "";
+    if (language === "fr" && translatedCategories[category.name]) {
+      return translatedCategories[category.name];
+    }
+    return category.name;
+  };
+
   const handleViewAll = (category: Category) => {
     setSelectedCategory(category);
     setViewAllMode(true);
@@ -213,7 +325,6 @@ export default function KBPage() {
     setViewAllMode(false);
   };
 
-  // Filtrage par terme de recherche
   const filteredCategories = categories
     .map((cat) => {
       const filteredArticles = cat.articles.filter(
@@ -232,14 +343,15 @@ export default function KBPage() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] gap-3">
-        <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
         <p className="text-muted-foreground text-center">{t("loading") || "Chargement..."}</p>
       </div>
     );
   }
 
-  // Vue détaillée "Voir tout" pour une catégorie sélectionnée
   if (viewAllMode && selectedCategory) {
+    const displayCategoryName = getTranslatedCategoryName(selectedCategory);
+
     return (
       <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
         <button
@@ -250,13 +362,16 @@ export default function KBPage() {
           {t("back") || "Retour"}
         </button>
 
-        <h1 className="text-2xl font-bold text-foreground mb-2">{selectedCategory.name}</h1>
+        <h1 className="text-2xl font-bold text-foreground mb-2">{displayCategoryName}</h1>
         <p className="text-sm text-muted-foreground mb-6">
           {selectedCategory.articles.length} {t("articles") || "articles"}
         </p>
 
         <div className="space-y-3">
-          {selectedCategory.articles.map((article) => (
+          {selectedCategory.articles.map((article) => ({
+            ...article,
+            title: getTranslatedArticleTitle(article),
+          })).map((article) => (
             <ArticleItem key={article.id} article={article} />
           ))}
         </div>
@@ -264,11 +379,34 @@ export default function KBPage() {
     );
   }
 
-  // Vue principale
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       {/* Header */}
       <div className="text-center max-w-2xl mx-auto mb-12">
+        {/* ⭐ BOUTONS FAVORIS ET SIGNALEMENTS */}
+        <div className="flex justify-center items-center gap-3 flex-wrap mb-4">
+          <Link
+            href="/support/kb/my-reports"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-500 text-sm font-medium transition-colors"
+          >
+            <Flag className="h-4 w-4" />
+            Mes signalements
+          </Link>
+
+          <Link
+            href="/support/kb/favorites"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-500 text-sm font-medium transition-colors"
+          >
+            <Heart className="h-4 w-4 fill-amber-500" />
+            Mes favoris
+            {favoriteCount > 0 && (
+              <span className="ml-1 text-xs bg-amber-500/20 px-2 py-0.5 rounded-full">
+                {favoriteCount}
+              </span>
+            )}
+          </Link>
+        </div>
+
         <h1 className="text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">
           {t("kb") || "Base de connaissances"}
         </h1>
@@ -276,16 +414,8 @@ export default function KBPage() {
           {t("search_placeholder") || "Rechercher des articles, guides et FAQ..."}
         </p>
 
-        {/* Barre de recherche */}
-        <div className="mt-8 relative max-w-md mx-auto">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder={t("search_placeholder") || "Rechercher des articles, guides et FAQ..."}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-11 rounded-lg border border-border bg-card pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary/50 transition-all shadow-sm"
-          />
+        <div className="mt-8">
+          <SearchBar />
         </div>
         {language === "fr" && (
           <p className="mt-2 text-xs text-muted-foreground">🇫🇷 Traduction automatique</p>
@@ -299,13 +429,28 @@ export default function KBPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8" key={refreshKey}>
-          {filteredCategories.map((category) => (
-            <CategoryCard
-              key={category.id}
-              category={category}
-              onViewAll={handleViewAll}
-            />
-          ))}
+          {filteredCategories.map((category) => {
+            const updatedCategory = {
+              ...category,
+              articles: category.articles.map((article) => ({
+                ...article,
+                title: getTranslatedArticleTitle(article),
+                categories: article.categories ? {
+                  ...article.categories,
+                  name: language === "fr" && translatedCategories[article.categories.name]
+                    ? translatedCategories[article.categories.name]
+                    : article.categories.name
+                } : null,
+              })),
+            };
+            return (
+              <CategoryCard
+                key={category.id}
+                category={updatedCategory}
+                onViewAll={handleViewAll}
+              />
+            );
+          })}
         </div>
       )}
     </div>

@@ -30,8 +30,8 @@ function FAQItem({ faq, isOpen, onToggle }: { faq: FAQ; isOpen: boolean; onToggl
   return (
     <div
       className={`rounded-xl border transition-all ${isOpen
-          ? "border-primary/30 bg-card shadow-lg shadow-primary/5"
-          : "border-border bg-card hover:border-primary/10"
+        ? "border-primary/30 bg-card shadow-lg shadow-primary/5"
+        : "border-border bg-card hover:border-primary/10"
         }`}
     >
       <button
@@ -142,8 +142,8 @@ export default function FAQPage() {
               setOpenIndex(null);
             }}
             className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-all ${activeCategory === cat
-                ? "bg-primary text-primary-foreground shadow-lg shadow-primary/25"
-                : "bg-secondary text-muted-foreground hover:text-foreground hover:bg-secondary/80"
+              ? "bg-primary text-primary-foreground shadow-lg shadow-primary/25"
+              : "bg-secondary text-muted-foreground hover:text-foreground hover:bg-secondary/80"
               }`}
           >
             {cat === "All" ? t("all") : cat}

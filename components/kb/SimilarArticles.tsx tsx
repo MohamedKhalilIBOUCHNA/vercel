@@ -1,0 +1,92 @@
+"use client";
+
+import Link from "next/link";
+import { ChevronRight, BookOpen, Clock } from "lucide-react";
+import { useSimilarArticles } from "@/hooks/useSimilarArticles";
+import { useLanguage } from "@/lib/useLanguage";
+
+interface SimilarArticlesProps {
+  articleId: string;
+  categoryId: string;
+  tags: string[];
+}
+
+export function SimilarArticles({ articleId, categoryId, tags }: SimilarArticlesProps) {
+  const { t } = useLanguage();
+  const { articles, loading } = useSimilarArticles(articleId, categoryId, tags);
+
+  if (loading) {
+    return (
+      <div className="mt-8 p-6 rounded-xl border border-border bg-card">
+        <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
+          <BookOpen className="h-5 w-5 text-primary" />
+          {t("similar_articles") || "Articles recommandés"}
+        </h3>
+        <div className="space-y-3">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-16 bg-secondary/30 rounded-lg animate-pulse" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (articles.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="mt-8 p-6 rounded-xl border border-border bg-card">
+      <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
+        <BookOpen className="h-5 w-5 text-primary" />
+        {t("similar_articles") || "Articles recommandés"}
+      </h3>
+
+      <div className="grid gap-3">
+        {articles.map((article) => (
+          <Link
+            key={article.id}
+            href={`/support/kb/${article.slug}`}
+            className="group flex items-center justify-between p-3 rounded-lg hover:bg-secondary/50 transition-all border border-transparent hover:border-border"
+          >
+            <div className="flex-1 min-w-0">
+              <h4 className="text-sm font-medium text-foreground group-hover:text-primary transition-colors truncate">
+                {article.title}
+              </h4>
+              <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
+                {article.categories?.name && (
+                  <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                    {article.categories.name}
+                  </span>
+                )}
+                {article.tags && article.tags.length > 0 && (
+                  <span className="flex items-center gap-1">
+                    <span className="text-[10px] opacity-60">
+                      {article.tags.slice(0, 2).join(", ")}
+                    </span>
+                  </span>
+                )}
+                <span className="flex items-center gap-1">
+                  <Clock className="h-3 w-3" />
+                  {new Date(article.created_at).toLocaleDateString()}
+                </span>
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4 text-muted-foreground/40 group-hover:text-primary transition-colors ml-2 shrink-0" />
+          </Link>
+        ))}
+      </div>
+
+      {articles.length > 3 && (
+        <div className="mt-4 pt-3 border-t border-border text-center">
+          <Link
+            href={`/support/kb?tag=${tags[0]}`}
+            className="text-xs text-primary hover:underline transition-colors"
+          >
+            {t("view_more") || "Voir plus d'articles"}
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
