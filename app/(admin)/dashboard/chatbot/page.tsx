@@ -196,11 +196,10 @@ export default function AdminChatbotPage() {
                   {session.chat_messages.slice(0, 2).map((msg, i) => (
                     <div key={i} className="mb-2">
                       <span
-                        className={`text-xs font-semibold mr-2 ${
-                          msg.role === "user"
+                        className={`text-xs font-semibold mr-2 ${msg.role === "user"
                             ? "text-indigo-400"
                             : "text-amber-400"
-                        }`}
+                          }`}
                       >
                         {msg.role === "user" ? "User:" : "IA:"}
                       </span>
@@ -329,16 +328,14 @@ export default function AdminChatbotPage() {
                 return (
                   <div
                     key={index}
-                    className={`flex ${
-                      isAssistant ? "justify-start" : "justify-end"
-                    }`}
+                    className={`flex ${isAssistant ? "justify-start" : "justify-end"
+                      }`}
                   >
                     <div
-                      className={`max-w-[80%] rounded-lg px-4 py-2.5 text-sm shadow-sm ${
-                        isAssistant
+                      className={`max-w-[80%] rounded-lg px-4 py-2.5 text-sm shadow-sm ${isAssistant
                           ? "bg-card border border-border text-foreground"
                           : "bg-primary text-primary-foreground"
-                      }`}
+                        }`}
                     >
                       <p className="font-semibold text-[10px] uppercase tracking-wider mb-1 opacity-70">
                         {isAssistant ? "Chatbot IA" : "Utilisateur"}
