@@ -1,0 +1,5 @@
+[33m2403804[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m Restore exact original chatbot log code on dedicated page /dashboard/chatbot with 3s polling
+[33m88e701e[m Move chatbot logs and escalations to dedicated admin page /dashboard/chatbot
+[33m60734fb[m Use logo-white.svg instead of icon.png across the application
+[33m16da68f[m Replace HelpCircle logo with official icon.png across header layouts and favicon
+[33mb6d8337[m Fix ReferenceError: remove unused setIsSeen in handleSendReply

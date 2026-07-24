@@ -27,6 +27,7 @@ import {
   Trash2,
   Check,
   CheckCheck,
+  CornerUpLeft,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -170,6 +171,7 @@ export default function TicketDetailPage() {
   
   // Interaction states
   const [replyText, setReplyText] = useState("");
+  const [replyingTo, setReplyingTo] = useState<{ sender: string; text: string } | null>(null);
   const [replyMode, setReplyMode] = useState<"reply" | "note">("reply");
   const [sending, setSending] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -437,17 +439,21 @@ export default function TicketDetailPage() {
   async function handleSendReply() {
     if (!replyText.trim() || !ticket) return;
     setSending(true);
+    const finalMessage = replyingTo
+      ? `[QUOTE:${replyingTo.sender}:${replyingTo.text.replace(/[\r\n]/g, " ")}] ${replyText.trim()}`
+      : replyText.trim();
 
     const supabase = createClient();
     const { error } = await supabase.from("ticket_messages").insert({
-      ticket_id: ticket.id,
+      ticket_id: ticketId,
       sender_id: currentUserId,
       sender_type: "agent",
-      message: replyText.trim(),
+      message: finalMessage,
     });
 
     if (!error) {
       setReplyText("");
+      setReplyingTo(null);
       // Stop typing broadcast
       channelRef.current?.send({
         type: "broadcast",
@@ -828,58 +834,83 @@ export default function TicketDetailPage() {
                     msgIsSeen = hasReplyAfter || hasReadAfter;
                   }
 
-                  return (
-                    <div key={msg.id} className="group">
-                      {/* Message header */}
-                      <div className="flex items-center gap-3 mb-2.5">
-                        <div
-                          className={`h-9 w-9 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                            isAgent
-                              ? "bg-teal-500/15 text-teal-500 border border-teal-500/20"
-                              : isAI
-                              ? "bg-violet-500/15 text-violet-500 border border-violet-500/20"
-                              : "bg-primary/10 text-primary border border-primary/10"
-                          }`}
-                        >
-                          {senderName.charAt(0).toUpperCase()}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span
-                              className={`text-sm font-semibold ${
-                                isAgent ? "text-teal-500" : "text-foreground"
-                              }`}
-                            >
-                              {senderName}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                              {senderLabel} · {timeAgo(msg.created_at)} ago
-                            </span>
-                            <span className="text-[10px] text-muted-foreground/60 hidden sm:inline">
-                              ({formatFullDate(msg.created_at)})
-                            </span>
+                  // Parse quoted message metadata if present
+                  let quoteData: { sender: string; text: string } | null = null;
+                  let cleanMsgText = msg.message || "";
 
-                            {/* Checkmark indicators for agent messages */}
-                            {isAgent && (
-                              <div className="flex items-center gap-1 ml-2">
-                                {msgIsSeen ? (
-                                  <span className="flex items-center gap-1 text-[11px] text-sky-400 font-medium">
-                                    <CheckCheck className="h-4 w-4 text-sky-400" /> Vu
-                                  </span>
-                                ) : (
-                                  <span className="flex items-center gap-1 text-[11px] text-muted-foreground/60">
-                                    <Check className="h-4 w-4" /> Envoyé
-                                  </span>
-                                )}
-                              </div>
-                            )}
+                  if (typeof cleanMsgText === "string" && cleanMsgText.startsWith("[QUOTE:")) {
+                    const endIdx = cleanMsgText.indexOf("]");
+                    if (endIdx > 7) {
+                      const quoteContent = cleanMsgText.slice(7, endIdx);
+                      const colonIdx = quoteContent.indexOf(":");
+                      if (colonIdx > 0) {
+                        quoteData = {
+                          sender: quoteContent.slice(0, colonIdx),
+                          text: quoteContent.slice(colonIdx + 1),
+                        };
+                        cleanMsgText = cleanMsgText.slice(endIdx + 1).trim();
+                      }
+                    }
+                  }
+
+                  return (
+                    <div key={msg.id} className={`group flex w-full my-3 ${isAgent ? "justify-end" : "justify-start"}`}>
+                      <div
+                        className={`relative max-w-[85%] sm:max-w-[78%] rounded-2xl px-4 py-3 shadow-md border transition-all ${
+                          isAgent
+                            ? "bg-[#005c4b] text-white border-[#007a63]/40 rounded-tr-none mr-2"
+                            : "bg-[#202c33] text-slate-100 border-[#2a3942]/60 rounded-tl-none ml-2"
+                        }`}
+                      >
+                        {/* Header inside bubble */}
+                        <div className="flex items-center justify-between gap-3 mb-1.5 border-b border-white/10 pb-1">
+                          <span className={`text-xs font-bold tracking-wide ${isAgent ? "text-emerald-200" : "text-[#00a884]"}`}>
+                            {senderName} ({isAgent ? "Agent Support" : "Client"})
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] text-slate-300/80 font-mono">
+                              {formatFullDate(msg.created_at)}
+                            </span>
+                            <button
+                              onClick={() => setReplyingTo({ sender: senderName, text: cleanMsgText })}
+                              title="Répondre à ce message"
+                              className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded hover:bg-white/15 text-slate-300 hover:text-white"
+                            >
+                              <CornerUpLeft className="h-3.5 w-3.5" />
+                            </button>
                           </div>
                         </div>
-                      </div>
 
-                      {/* Message body */}
-                      <div className="ml-12 text-sm text-foreground/85 leading-relaxed whitespace-pre-wrap">
-                        {msg.message}
+                        {/* Quoted Message Preview inside bubble */}
+                        {quoteData && (
+                          <div className="mb-2.5 rounded-lg border-l-4 border-[#00a884] bg-black/30 p-2 text-xs">
+                            <p className="font-bold text-[#00a884]">En réponse à {quoteData.sender}</p>
+                            <p className="text-slate-200/90 line-clamp-2 italic">"{quoteData.text}"</p>
+                          </div>
+                        )}
+
+                        {/* Message content */}
+                        <p className="text-sm leading-relaxed whitespace-pre-wrap pr-12 pb-2">
+                          {cleanMsgText}
+                        </p>
+
+                        {/* Timestamp & Status Ticks */}
+                        <div className="absolute right-3 bottom-1.5 flex items-center gap-1.5 text-[10px] opacity-90">
+                          <span className="text-slate-300/80">{timeAgo(msg.created_at)}</span>
+                          {isAgent && (
+                            <span>
+                              {msgIsSeen ? (
+                                <span className="inline-flex items-center gap-0.5 text-[#53bdeb] font-bold">
+                                  <CheckCheck className="h-3.5 w-3.5 text-[#53bdeb]" /> Vu
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-0.5 text-slate-300/70">
+                                  <Check className="h-3.5 w-3.5" /> Envoyé
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -962,6 +993,22 @@ export default function TicketDetailPage() {
                   Note
                 </button>
               </div>
+
+              {/* Quoted message banner */}
+              {replyingTo && (
+                <div className="flex items-center justify-between bg-[#111b21] border-l-4 border-[#00a884] p-3 rounded-t-lg text-xs mb-3 animate-in fade-in duration-150">
+                  <div className="min-w-0 flex-1 pr-2">
+                    <p className="font-bold text-[#00a884]">En réponse à {replyingTo.sender}</p>
+                    <p className="text-slate-300 truncate">{replyingTo.text}</p>
+                  </div>
+                  <button
+                    onClick={() => setReplyingTo(null)}
+                    className="p-1 text-slate-400 hover:text-white rounded-full hover:bg-white/10"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
 
               {/* Text area + send button */}
               <div className="relative">
