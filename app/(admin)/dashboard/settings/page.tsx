@@ -134,29 +134,41 @@ export default function AdminSettingsPage() {
 
   async function fetchTeamProfiles() {
     const supabase = createClient();
-    // Fetch all team members (support_agent, agent, kb_editor, supervisor, admin)
+    // Fetch all profiles so admin can view and manage all members and roles
     const { data: teamData } = await supabase
       .from("profiles")
       .select("*")
-      .in("role", ["agent", "support_agent", "kb_editor", "supervisor", "admin"])
-      .order("full_name", { ascending: true });
+      .order("created_at", { ascending: false });
 
     if (teamData) {
       setTeamProfiles(teamData as Profile[]);
     }
   }
 
-  // Update profile role
-  async function handleChangeRole(userId: string, newRole: "customer" | "agent" | "admin") {
+  // Update profile role with proper DB enum mapping
+  async function handleChangeRole(userId: string, newRole: string) {
     const supabase = createClient();
+    const dbRoleMap: Record<string, string> = {
+      support_agent: "agent",
+      agent: "agent",
+      kb_editor: "agent",
+      supervisor: "admin",
+      admin: "admin",
+      customer: "customer",
+    };
+    const mappedRole = dbRoleMap[newRole] || "agent";
+
     const { error } = await supabase
       .from("profiles")
-      .update({ role: newRole })
+      .update({ role: mappedRole })
       .eq("id", userId);
 
-    if (!error) {
-      setSuccessMsg("Role updated successfully!");
-      fetchTeamProfiles();
+    if (error) {
+      console.error("Error updating role:", error);
+      alert("Erreur lors de la mise à jour du rôle : " + error.message);
+    } else {
+      setSuccessMsg("Rôle mis à jour avec succès !");
+      await fetchTeamProfiles();
       setTimeout(() => setSuccessMsg(""), 3000);
     }
   }
