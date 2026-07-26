@@ -134,42 +134,37 @@ export default function AdminSettingsPage() {
 
   async function fetchTeamProfiles() {
     const supabase = createClient();
-    // Fetch all profiles so admin can view and manage all members and roles
+    // Fetch only team members (roles other than 'customer')
     const { data: teamData } = await supabase
       .from("profiles")
       .select("*")
-      .order("created_at", { ascending: false });
+      .neq("role", "customer")
+      .order("full_name", { ascending: true });
 
     if (teamData) {
       setTeamProfiles(teamData as Profile[]);
     }
   }
 
-  // Update profile role with proper DB enum mapping
+  // Update profile role via server API route
   async function handleChangeRole(userId: string, newRole: string) {
-    const supabase = createClient();
-    const dbRoleMap: Record<string, string> = {
-      support_agent: "agent",
-      agent: "agent",
-      kb_editor: "agent",
-      supervisor: "admin",
-      admin: "admin",
-      customer: "customer",
-    };
-    const mappedRole = dbRoleMap[newRole] || "agent";
+    try {
+      const res = await fetch("/api/admin/update-role", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, newRole }),
+      });
 
-    const { error } = await supabase
-      .from("profiles")
-      .update({ role: mappedRole })
-      .eq("id", userId);
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        throw new Error(data.error || "Échec de la modification du rôle");
+      }
 
-    if (error) {
-      console.error("Error updating role:", error);
-      alert("Erreur lors de la mise à jour du rôle : " + error.message);
-    } else {
       setSuccessMsg("Rôle mis à jour avec succès !");
       await fetchTeamProfiles();
       setTimeout(() => setSuccessMsg(""), 3000);
+    } catch (err: any) {
+      alert("Erreur lors de la mise à jour du rôle : " + (err?.message || err));
     }
   }
 
