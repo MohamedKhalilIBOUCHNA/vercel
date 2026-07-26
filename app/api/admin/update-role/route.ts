@@ -34,7 +34,6 @@ export async function POST(request: Request) {
       .from("profiles")
       .update({
         role: dbRole,
-        updated_at: new Date().toISOString(),
       })
       .eq("id", userId);
 

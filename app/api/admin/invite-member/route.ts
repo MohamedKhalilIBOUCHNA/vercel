@@ -87,7 +87,6 @@ export async function POST(request: Request) {
         id: userId,
         full_name: formattedName,
         role: dbRole,
-        updated_at: new Date().toISOString(),
       });
       if (profErr) {
         console.error("Profile upsert error:", profErr);
