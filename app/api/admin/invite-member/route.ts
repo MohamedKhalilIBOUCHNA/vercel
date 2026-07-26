@@ -21,6 +21,17 @@ export async function POST(request: Request) {
 
     const formattedName = fullName || email.split("@")[0];
 
+    // Map UI role to valid database role constraint ('customer' | 'agent' | 'admin')
+    const dbRoleMap: Record<string, string> = {
+      support_agent: "agent",
+      kb_editor: "agent",
+      supervisor: "admin",
+      admin: "admin",
+      agent: "agent",
+      customer: "customer",
+    };
+    const dbRole = dbRoleMap[role] || "agent";
+
     // 1. Generate a temporary password
     const randomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
     const tempPassword = `MYDGX-2026-${randomCode}`;
@@ -34,7 +45,7 @@ export async function POST(request: Request) {
         email_confirm: true,
         user_metadata: {
           full_name: formattedName,
-          role: role,
+          role: dbRole,
         },
       });
       authData = res.data;
@@ -46,7 +57,7 @@ export async function POST(request: Request) {
         options: {
           data: {
             full_name: formattedName,
-            role: role,
+            role: dbRole,
           },
         },
       });
@@ -54,16 +65,33 @@ export async function POST(request: Request) {
       authErr = res.error;
     }
 
-    const userId = authData?.user?.id;
+    let userId = authData?.user?.id;
 
-    // 3. Upsert into profiles table
+    // If user already exists in auth, retrieve their ID
+    if (!userId && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      const { data: listData } = await supabase.auth.admin.listUsers();
+      const existingUser = listData?.users?.find(
+        (u) => u.email?.toLowerCase() === email.toLowerCase()
+      );
+      if (existingUser) {
+        userId = existingUser.id;
+        await supabase.auth.admin.updateUserById(userId, {
+          user_metadata: { full_name: formattedName, role: dbRole },
+        });
+      }
+    }
+
+    // 3. Upsert into profiles table with valid dbRole
     if (userId) {
-      await supabase.from("profiles").upsert({
+      const { error: profErr } = await supabase.from("profiles").upsert({
         id: userId,
         full_name: formattedName,
-        role: role,
+        role: dbRole,
         updated_at: new Date().toISOString(),
       });
+      if (profErr) {
+        console.error("Profile upsert error:", profErr);
+      }
     }
 
     // 4. Build the login URL with pre-filled credentials
