@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   ChevronRight, Search, BookOpen, Clock, Tag, ArrowLeft, Loader2,
@@ -134,7 +134,7 @@ function CategoryCard({ category, onViewAll }: { category: Category; onViewAll: 
 
 // ─── Composant Principal ─────────────────────────────────────────────────────
 
-export default function KBPage() {
+function KBPageContent() {
   const { t, language } = useLanguage();
   const searchParams = useSearchParams();
   const categoryParam = searchParams.get("category") || "";
@@ -454,5 +454,18 @@ export default function KBPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function KBPage() {
+  return (
+    <Suspense fallback={
+      <div className="flex flex-col items-center justify-center h-[60vh] gap-3">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <p className="text-muted-foreground text-center">Chargement...</p>
+      </div>
+    }>
+      <KBPageContent />
+    </Suspense>
   );
 }

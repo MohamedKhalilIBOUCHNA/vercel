@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ChevronRight,
@@ -130,7 +130,7 @@ const sampleTickets = [
 
 // ─── Composant Principal ─────────────────────────────────────────────────────
 
-export default function NewTicketPage() {
+function NewTicketPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const sessionId = searchParams.get("sessionId");
@@ -849,5 +849,18 @@ Support System Admin`;
         </div>
       </form>
     </div>
+  );
+}
+
+export default function NewTicketPage() {
+  return (
+    <Suspense fallback={
+      <div className="flex items-center justify-center h-[60vh]">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <span className="ml-3 text-muted-foreground">Chargement...</span>
+      </div>
+    }>
+      <NewTicketPageContent />
+    </Suspense>
   );
 }
