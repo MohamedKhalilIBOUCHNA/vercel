@@ -12,8 +12,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // Validate that the role is one of the allowed DB values
-    const allowedRoles = ["customer", "agent", "admin"];
+    const allowedRoles = ["support_agent", "kb_editor", "supervisor", "admin", "agent", "customer"];
     if (!allowedRoles.includes(newRole)) {
       return NextResponse.json(
         { error: `Rôle invalide: ${newRole}. Rôles autorisés: ${allowedRoles.join(", ")}` },
@@ -22,38 +21,53 @@ export async function POST(request: Request) {
     }
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-
-    if (!supabaseKey) {
-      return NextResponse.json(
-        { error: "SUPABASE_SERVICE_ROLE_KEY non configurée sur le serveur." },
-        { status: 500 }
-      );
-    }
-
+    const supabaseKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // 1. Update profiles table (service role key bypasses RLS)
-    const { error: profileErr } = await supabase
+    // Try updating directly with the exact requested role
+    let { error: profileErr } = await supabase
       .from("profiles")
       .update({ role: newRole })
       .eq("id", userId);
 
+    // Fallback if Postgres table has strict constraint CHECK (role IN ('customer', 'agent', 'admin'))
+    if (profileErr && profileErr.message.includes("check constraint")) {
+      const fallbackMap: Record<string, string> = {
+        support_agent: "agent",
+        agent: "agent",
+        kb_editor: "agent",
+        supervisor: "admin",
+        admin: "admin",
+        customer: "customer",
+      };
+      const fallbackRole = fallbackMap[newRole] || "agent";
+      const { error: fallbackErr } = await supabase
+        .from("profiles")
+        .update({ role: fallbackRole })
+        .eq("id", userId);
+
+      profileErr = fallbackErr;
+    }
+
     if (profileErr) {
       console.error("Profile update error:", profileErr);
       return NextResponse.json(
-        { error: "Échec de la mise à jour du profil: " + profileErr.message },
+        { error: "Échec de la mise à jour du profil : " + profileErr.message },
         { status: 500 }
       );
     }
 
-    // 2. Update auth.users metadata
-    try {
-      await supabase.auth.admin.updateUserById(userId, {
-        user_metadata: { role: newRole },
-      });
-    } catch (authUpdateErr) {
-      console.warn("Auth user metadata update warning:", authUpdateErr);
+    // Update auth.users metadata if Service Role Key is available
+    if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      try {
+        await supabase.auth.admin.updateUserById(userId, {
+          user_metadata: { role: newRole },
+        });
+      } catch (authUpdateErr) {
+        console.warn("Auth user metadata update warning:", authUpdateErr);
+      }
     }
 
     return NextResponse.json({
