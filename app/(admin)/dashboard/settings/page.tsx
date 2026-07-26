@@ -584,10 +584,8 @@ export default function AdminSettingsPage() {
                                   }
                                   className="rounded-lg border border-border bg-background text-xs px-2.5 py-1 text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
                                 >
-                                  <option value="support_agent">Agent Support (Tickets)</option>
-                                  <option value="kb_editor">Responsable KB & FAQ (Rédacteur)</option>
-                                  <option value="supervisor">Superviseur Support & Analytics</option>
-                                  <option value="admin">Administrateur Système (Accès Total)</option>
+                                  <option value="agent">Agent Support (Tickets / KB / FAQ)</option>
+                                  <option value="admin">Administrateur (Accès Total)</option>
                                   <option value="customer">Retirer de l'équipe (Rendre Client)</option>
                                 </select>
                               </td>

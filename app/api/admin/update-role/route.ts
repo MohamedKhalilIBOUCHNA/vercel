@@ -12,29 +12,31 @@ export async function POST(request: Request) {
       );
     }
 
+    // Validate that the role is one of the allowed DB values
+    const allowedRoles = ["customer", "agent", "admin"];
+    if (!allowedRoles.includes(newRole)) {
+      return NextResponse.json(
+        { error: `Rôle invalide: ${newRole}. Rôles autorisés: ${allowedRoles.join(", ")}` },
+        { status: 400 }
+      );
+    }
+
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-    const supabaseKey =
-      process.env.SUPABASE_SERVICE_ROLE_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+
+    if (!supabaseKey) {
+      return NextResponse.json(
+        { error: "SUPABASE_SERVICE_ROLE_KEY non configurée sur le serveur." },
+        { status: 500 }
+      );
+    }
+
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // Map UI role to valid database role constraint ('customer' | 'agent' | 'admin')
-    const dbRoleMap: Record<string, string> = {
-      support_agent: "agent",
-      agent: "agent",
-      kb_editor: "agent",
-      supervisor: "admin",
-      admin: "admin",
-      customer: "customer",
-    };
-    const dbRole = dbRoleMap[newRole] || "agent";
-
-    // 1. Update profiles table
+    // 1. Update profiles table (service role key bypasses RLS)
     const { error: profileErr } = await supabase
       .from("profiles")
-      .update({
-        role: dbRole,
-      })
+      .update({ role: newRole })
       .eq("id", userId);
 
     if (profileErr) {
@@ -45,21 +47,19 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Update auth.users metadata if Service Role Key is available
-    if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      try {
-        await supabase.auth.admin.updateUserById(userId, {
-          user_metadata: { role: dbRole },
-        });
-      } catch (authUpdateErr) {
-        console.warn("Auth user metadata update warning:", authUpdateErr);
-      }
+    // 2. Update auth.users metadata
+    try {
+      await supabase.auth.admin.updateUserById(userId, {
+        user_metadata: { role: newRole },
+      });
+    } catch (authUpdateErr) {
+      console.warn("Auth user metadata update warning:", authUpdateErr);
     }
 
     return NextResponse.json({
       success: true,
       userId,
-      role: dbRole,
+      role: newRole,
     });
   } catch (err: any) {
     const errorString = err?.message || String(err) || "Erreur serveur inattendue";
