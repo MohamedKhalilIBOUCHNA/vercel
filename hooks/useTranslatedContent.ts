@@ -54,3 +54,6 @@ export function useTranslatedContent(originalText: string) {
 
     return { translatedText, isTranslating };
 }
+
+
+
