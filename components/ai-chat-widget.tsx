@@ -2,6 +2,8 @@
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import {
   MessageCircle,
   X,
@@ -132,12 +134,14 @@ export default function AIChatWidget({ initialOpen = false, isEmbedded = false }
       setMessages((prev) => [...prev, assistantMessagePlaceholder]);
 
       if (reader) {
+        let sseBuffer = "";
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
 
-          const chunk = decoder.decode(value, { stream: true });
-          const lines = chunk.split("\n\n");
+          sseBuffer += decoder.decode(value, { stream: true });
+          const lines = sseBuffer.split("\n\n");
+          sseBuffer = lines.pop() || "";
 
           for (const line of lines) {
             if (line.startsWith("data: ")) {
@@ -150,9 +154,13 @@ export default function AIChatWidget({ initialOpen = false, isEmbedded = false }
                   assistantMessageContent += parsed.text;
                   setMessages((prev) => {
                     const newMsgs = [...prev];
-                    const lastMsg = newMsgs[newMsgs.length - 1];
+                    const lastIdx = newMsgs.length - 1;
+                    const lastMsg = newMsgs[lastIdx];
                     if (lastMsg && lastMsg.role === "assistant") {
-                      lastMsg.content = assistantMessageContent;
+                      newMsgs[lastIdx] = {
+                        ...lastMsg,
+                        content: assistantMessageContent,
+                      };
                     }
                     return newMsgs;
                   });
@@ -285,15 +293,86 @@ export default function AIChatWidget({ initialOpen = false, isEmbedded = false }
                 <div
                   className={`max-w-[80%] rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${msg.role === "assistant"
                     ? "bg-secondary/50 text-foreground border border-border"
-                    : "bg-primary text-primary-foreground"
+                    : "bg-primary text-primary-foreground whitespace-pre-wrap"
                     }`}
                 >
-                  {msg.content.split("\n").map((line, li) => (
-                    <span key={li}>
-                      {line}
-                      {li < msg.content.split("\n").length - 1 && <br />}
-                    </span>
-                  ))}
+                  {msg.role === "assistant" ? (
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        h1: ({ children }) => (
+                          <h1 className="text-base font-semibold text-foreground mt-3 mb-1.5 first:mt-0">
+                            {children}
+                          </h1>
+                        ),
+                        h2: ({ children }) => (
+                          <h2 className="text-sm font-semibold text-foreground mt-3 mb-1.5 first:mt-0">
+                            {children}
+                          </h2>
+                        ),
+                        h3: ({ children }) => (
+                          <h3 className="text-sm font-semibold text-foreground mt-2.5 mb-1 first:mt-0">
+                            {children}
+                          </h3>
+                        ),
+                        p: ({ children }) => (
+                          <p className="mb-2 last:mb-0">{children}</p>
+                        ),
+                        ul: ({ children }) => (
+                          <ul className="list-disc pl-4 mb-2 space-y-1 last:mb-0">
+                            {children}
+                          </ul>
+                        ),
+                        ol: ({ children }) => (
+                          <ol className="list-decimal pl-4 mb-2 space-y-1 last:mb-0">
+                            {children}
+                          </ol>
+                        ),
+                        li: ({ children }) => (
+                          <li className="leading-relaxed">{children}</li>
+                        ),
+                        strong: ({ children }) => (
+                          <strong className="font-semibold text-foreground">
+                            {children}
+                          </strong>
+                        ),
+                        pre: ({ children }) => (
+                          <pre className="bg-background/90 border border-border rounded-lg p-2.5 my-2 overflow-x-auto text-xs font-mono">
+                            {children}
+                          </pre>
+                        ),
+                        code: ({ className, children, ...props }) => {
+                          const isBlock = Boolean(className);
+                          return isBlock ? (
+                            <code className={`${className} font-mono text-xs`} {...props}>
+                              {children}
+                            </code>
+                          ) : (
+                            <code
+                              className="bg-background/80 border border-border rounded px-1.5 py-0.5 text-xs font-mono"
+                              {...props}
+                            >
+                              {children}
+                            </code>
+                          );
+                        },
+                        a: ({ href, children }) => (
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-primary underline underline-offset-2 hover:opacity-80"
+                          >
+                            {children}
+                          </a>
+                        ),
+                      }}
+                    >
+                      {msg.content}
+                    </ReactMarkdown>
+                  ) : (
+                    msg.content
+                  )}
                 </div>
               </div>
             ))}

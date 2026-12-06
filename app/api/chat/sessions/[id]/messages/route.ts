@@ -31,8 +31,6 @@ export async function POST(
 ) {
   console.log("=== CHAT ROUTE CALLED ===");
   try {
-    console.log("API KEY:", GEMINI_API_KEY);
-    console.log("Exists:", !!GEMINI_API_KEY);
     if (!GEMINI_API_KEY) {
       return NextResponse.json({ error: 'GEMINI_API_KEY not configured' }, { status: 500 });
     }
@@ -80,11 +78,9 @@ export async function POST(
     // This requires a match_kb_embeddings RPC function in the database
     const { data: similarContexts, error: matchError } = await supabase.rpc('match_kb_embeddings', {
       query_embedding: queryEmbedding,
-      match_threshold: 0.7, // Adjust threshold as needed
+      match_threshold: 0.45,
       match_count: 5 // Get top 5 most relevant chunks
     });
-    console.log(similarContexts);
-    console.log(matchError);
     if (matchError) {
       throw matchError;
     }
@@ -105,15 +101,26 @@ If the user asks a complex question that isn't answered in the context, suggest 
 Never invent pricing or GPU models that are not listed in the context.`;
 
     const chatModel = genAI.getGenerativeModel({
-      model: 'gemini-flash-latest',
+      model: 'gemini-3.5-flash-lite',
       systemInstruction: systemInstruction,
     });
 
-    // Format history for Gemini SDK
-    const formattedHistory = history.map((msg: any) => ({
-      role: msg.role === 'user' ? 'user' : 'model',
-      parts: [{ text: msg.content }]
-    }));
+    // Format and sanitize history for Gemini SDK (must start with 'user' and alternate roles)
+    const formattedHistory: { role: 'user' | 'model'; parts: { text: string }[] }[] = [];
+    for (const msg of history) {
+      if (!msg?.content || typeof msg.content !== 'string' || !msg.content.trim()) continue;
+      const role: 'user' | 'model' = msg.role === 'user' ? 'user' : 'model';
+      if (formattedHistory.length === 0 && role !== 'user') continue;
+      const prev = formattedHistory[formattedHistory.length - 1];
+      if (prev && prev.role === role) {
+        prev.parts[0].text += `\n\n${msg.content.trim()}`;
+      } else {
+        formattedHistory.push({
+          role,
+          parts: [{ text: msg.content.trim() }],
+        });
+      }
+    }
 
     // Add context to the latest message implicitly
     let promptText = message;
@@ -126,8 +133,6 @@ Never invent pricing or GPU models that are not listed in the context.`;
     });
 
     // 4. Stream response using Server-Sent Events (SSE)
-    console.log("About to call Gemini...");
-    console.log("Gemini stream created.");
     const resultStream = await chat.sendMessageStream([{ text: promptText }]);
     const stream = new ReadableStream({
       async start(controller) {

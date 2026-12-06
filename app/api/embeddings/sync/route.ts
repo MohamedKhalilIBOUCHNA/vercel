@@ -63,7 +63,7 @@ export async function POST(req: Request) {
     if (faqsError) throw faqsError;
 
     const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
-    const embeddingModel = genAI.getGenerativeModel({ model: 'text-embedding-004' });
+    const embeddingModel = genAI.getGenerativeModel({ model: 'gemini-embedding-001' });
 
     let processedCount = 0;
     const errors: any[] = [];
